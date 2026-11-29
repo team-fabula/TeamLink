@@ -6,6 +6,7 @@ The author of this structure used .NET SDK 11.0.100.
 
 ## Build and run
 
+The application requires a database. Please read the root root [README.md](../README.md) for instructions on how to manage the database.
 
 You can build and run using the following command (in the **Backend** folder):
 
