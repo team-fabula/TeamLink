@@ -1,7 +1,7 @@
+using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TeamLink.Api.Common.Authentication;
-using TeamLink.Api.Common.Factory;
 using TeamLink.Api.Common.Middleware;
 using TeamLink.Api.Data;
 using TeamLink.Api.Repository;
@@ -13,14 +13,31 @@ public static class Extensions
 {
     public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddControllers().ConfigureApiBehaviorOptions(options =>
+        services.AddProblemDetails();
+        services.AddControllers();
+
+        services.AddApiVersioning(options =>
+            {
+                options.DefaultApiVersion = new ApiVersion(1, 0);
+                options.AssumeDefaultVersionWhenUnspecified = true;
+                options.ApiVersionReader = new UrlSegmentApiVersionReader();
+                options.ReportApiVersions = true;
+            })
+            .AddMvc()
+            .AddApiExplorer(options =>
+            {
+                options.GroupNameFormat = "'v'VVV";
+                options.SubstituteApiVersionInUrl = true;
+            });
+
+        services.AddOpenApi("v1", options =>
         {
-            options.InvalidModelStateResponseFactory = ValidationResponseFactory.Create;
+            options.ShouldInclude = description => description.GroupName == "v1";
         });
 
-        services.AddOpenApi();
         services.AddJwtAuthentication(configuration);
         services.AddSingleton<TokenService>();
+        services.AddSingleton<PasswordHasherService>();
         services.AddScoped<AuthRepository>();
         services.AddScoped<AuthService>();
         services.AddScoped<PermissionRepository>();

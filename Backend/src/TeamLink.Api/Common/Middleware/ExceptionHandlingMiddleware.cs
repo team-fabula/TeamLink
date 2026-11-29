@@ -1,5 +1,6 @@
+using Microsoft.AspNetCore.Mvc;
+using TeamLink.Api.Common.Helper;
 using TeamLink.Api.Exceptions;
-using TeamLink.Api.Schema.Response;
 
 namespace TeamLink.Api.Common.Middleware;
 
@@ -19,23 +20,59 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         {
             context.Response.Clear();
 
-            if (exception is not ApiException error)
+            if (exception is ApiException apiEx)
             {
-                logger.LogError(
-                    exception,
-                    "Request {TraceId} failed with {ExceptionType}.",
-                    context.TraceIdentifier,
-                    exception.GetType().Name);
-
-                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-                await context.Response.WriteAsJsonAsync(new ApiErrorResponse(
-                    "INTERNAL_ERROR",
-                    "An unexpected error occurred."));
+                await ProblemDetailsHelper.WriteProblemAsync(
+                    context,
+                    apiEx.Status,
+                    apiEx.Code,
+                    apiEx.Message);
                 return;
             }
 
-            context.Response.StatusCode = error.Status;
-            await context.Response.WriteAsJsonAsync(new ApiErrorResponse(error.Code, error.Message));
+            await ProblemDetailsHelper.WriteProblemAsync(
+                context,
+                StatusCodes.Status500InternalServerError,
+                ErrorCodes.InternalError,
+                "An unexpected error occurred.");
         }
+    }
+
+    private static ProblemDetails CreateApiProblemDetails(HttpContext context, ApiException error)
+    {
+        var problem = new ProblemDetails
+        {
+            Status = error.Status,
+            Title = error.Code,
+            Detail = error.Message,
+            Instance = context.Request.Path
+        };
+
+        problem.Extensions["code"] = error.Code;
+        problem.Extensions["traceId"] = context.TraceIdentifier;
+
+        return problem;
+    }
+
+    private ProblemDetails CreateInternalErrorProblemDetails(HttpContext context, Exception exception)
+    {
+        logger.LogError(
+            exception,
+            "Request {TraceId} failed with {ExceptionType}.",
+            context.TraceIdentifier,
+            exception.GetType().Name);
+
+        var problem = new ProblemDetails
+        {
+            Status = StatusCodes.Status500InternalServerError,
+            Title = "INTERNAL_ERROR",
+            Detail = "An unexpected error occurred.",
+            Instance = context.Request.Path
+        };
+
+        problem.Extensions["code"] = "INTERNAL_ERROR";
+        problem.Extensions["traceId"] = context.TraceIdentifier;
+
+        return problem;
     }
 }

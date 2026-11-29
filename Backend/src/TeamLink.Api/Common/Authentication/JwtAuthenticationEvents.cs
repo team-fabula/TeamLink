@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using TeamLink.Api.Schema.Response;
+using TeamLink.Api.Common.Helper;
+using TeamLink.Api.Exceptions;
 using TeamLink.Api.Service;
 
 namespace TeamLink.Api.Common.Authentication;
@@ -36,14 +37,21 @@ public sealed class JwtAuthenticationEvents(AuthService auth) : JwtBearerEvents
     public override async Task Challenge(JwtBearerChallengeContext context)
     {
         context.HandleResponse();
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         context.Response.Headers.WWWAuthenticate = "Bearer";
-        await context.Response.WriteAsJsonAsync(new ApiErrorResponse("UNAUTHORIZED", "Authentication required."));
+
+        await ProblemDetailsHelper.WriteProblemAsync(
+            context.HttpContext,
+            StatusCodes.Status401Unauthorized,
+            ErrorCodes.Unauthorized,
+            "Authentication required.");
     }
 
     public override async Task Forbidden(ForbiddenContext context)
     {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        await context.Response.WriteAsJsonAsync(new ApiErrorResponse("FORBIDDEN", "Access denied."));
+        await ProblemDetailsHelper.WriteProblemAsync(
+            context.HttpContext,
+            StatusCodes.Status403Forbidden,
+            ErrorCodes.Forbidden,
+            "Access denied.");
     }
 }
