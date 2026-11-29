@@ -1,4 +1,5 @@
 using TeamLink.Api.Exceptions;
+using TeamLink.Api.Schema.Response;
 
 namespace TeamLink.Api.Common.Middleware;
 
@@ -16,18 +17,25 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         }
         catch (Exception exception) when (!context.Response.HasStarted)
         {
-            var error = exception as ApiException;
-            if (error is null)
+            context.Response.Clear();
+
+            if (exception is not ApiException error)
             {
-                logger.LogError("Request {TraceId} failed with {ExceptionType}.",
-                    context.TraceIdentifier, exception.GetType().Name);
+                logger.LogError(
+                    exception,
+                    "Request {TraceId} failed with {ExceptionType}.",
+                    context.TraceIdentifier,
+                    exception.GetType().Name);
+
+                context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                await context.Response.WriteAsJsonAsync(new ApiErrorResponse(
+                    "INTERNAL_ERROR",
+                    "An unexpected error occurred."));
+                return;
             }
 
-            context.Response.Clear();
-            context.Response.StatusCode = error?.Status ?? StatusCodes.Status500InternalServerError;
-            await context.Response.WriteAsJsonAsync(new ApiErrorResponse(
-                error?.Code ?? "INTERNAL_ERROR",
-                error?.Message ?? "An unexpected error occurred."));
+            context.Response.StatusCode = error.Status;
+            await context.Response.WriteAsJsonAsync(new ApiErrorResponse(error.Code, error.Message));
         }
     }
 }

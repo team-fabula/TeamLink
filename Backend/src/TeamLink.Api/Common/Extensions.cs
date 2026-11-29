@@ -1,7 +1,7 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TeamLink.Api.Common.Authentication;
+using TeamLink.Api.Common.Factory;
 using TeamLink.Api.Common.Middleware;
 using TeamLink.Api.Data;
 using TeamLink.Api.Repository;
@@ -9,19 +9,15 @@ using TeamLink.Api.Service;
 
 namespace TeamLink.Api.Common;
 
-public sealed record ApiErrorResponse(string Code, string Message);
-
 public static class Extensions
 {
-    public static IServiceCollection AddCommonServices(
-        this IServiceCollection services,
-        IConfiguration configuration)
+    public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddControllers().ConfigureApiBehaviorOptions(options =>
         {
-            options.InvalidModelStateResponseFactory = _ => new BadRequestObjectResult(
-                new ApiErrorResponse("INVALID_REQUEST", "Request validation failed."));
+            options.InvalidModelStateResponseFactory = ValidationResponseFactory.Create;
         });
+
         services.AddOpenApi();
         services.AddJwtAuthentication(configuration);
         services.AddSingleton<TokenService>();
@@ -32,9 +28,7 @@ public static class Extensions
 
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))
-        {
             throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
-        }
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
@@ -58,9 +52,7 @@ public static class Extensions
         app.MapControllers();
 
         if (app.Environment.IsDevelopment())
-        {
             app.MapOpenApi().AllowAnonymous();
-        }
 
         return app;
     }

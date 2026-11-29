@@ -12,21 +12,18 @@ public static class JwtAuthenticationExtensions
     {
         var section = configuration.GetSection("Auth");
         var settings = section.Get<AuthSettings>() ?? new AuthSettings();
-        services.AddOptions<AuthSettings>().Bind(section)
-            .Validate(s => !string.IsNullOrWhiteSpace(s.RefreshCookieName) &&
-                !string.IsNullOrWhiteSpace(s.Issuer) && s.AccessTokenMinutes > 0 &&
-                s.RefreshTokenDays > 0 && s.MaxFailedLoginAttempts > 0 &&
-                s.LockoutMinutes > 0 && s.PasswordWorkFactor is >= 4 and <= 16,
-                "Invalid authentication settings.")
+
+        services.AddOptions<AuthSettings>()
+            .Bind(section)
+            .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        var secret = section["SigningKey"];
-        if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret) < 32)
+        if (string.IsNullOrWhiteSpace(settings.SigningKey) || Encoding.UTF8.GetByteCount(settings.SigningKey) < 32)
         {
             throw new InvalidOperationException("Auth:SigningKey must contain at least 32 bytes.");
         }
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(settings.SigningKey));
         services.AddSingleton(key);
         services.AddScoped<JwtAuthenticationEvents>();
 
