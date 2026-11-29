@@ -6,26 +6,6 @@ The author of this structure used .NET SDK 11.0.100.
 
 ## Build and run
 
-Before running the backend, start PostgreSQL using Docker Compose from the **TeamLink** folder (where the Compose file is located):
-
-```powershell
-docker compose up -d db
-cd Backend
-```
-
-In the same PowerShell session, configure the database connection and generate a JWT signing key:
-
-```powershell
-$env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=teamlink;Username=postgres;Password=postgres"
-
-$bytes = New-Object byte[] 32
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($bytes)
-$env:Auth__SigningKey = [Convert]::ToBase64String($bytes)
-$rng.Dispose()
-```
-
-Adjust the service name and database connection values if they differ in your Docker Compose configuration. Do not commit actual secrets. Environment variables must be set again when opening a new terminal.
 
 You can build and run using the following command (in the **Backend** folder):
 
