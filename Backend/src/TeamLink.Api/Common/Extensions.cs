@@ -1,3 +1,10 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+using TeamLink.Api.Repository;
+using TeamLink.Api.Service;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
@@ -16,7 +23,55 @@ public static class Extensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddControllers();
+        services.AddControllers().ConfigureApiBehaviorOptions(options =>
+        {
+            options.InvalidModelStateResponseFactory = _ => new BadRequestObjectResult(new ApiErrorResponse("INVALID_REQUEST", "Request validation failed."));
+        });
+        services.AddOpenApi();
+        var secret = configuration["Auth:SigningKey"];
+        if (string.IsNullOrWhiteSpace(secret) || Encoding.UTF8.GetByteCount(secret) < 32)
+            throw new InvalidOperationException("Auth:SigningKey must contain at least 32 bytes.");
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        services.AddSingleton(key);
+        services.AddSingleton<TokenService>();
+        services.AddScoped<AuthRepository>();
+        services.AddScoped<AuthService>();
+        services.AddScoped<PermissionRepository>();
+        services.AddScoped<ConversationPermissionService>();
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+        {
+            options.MapInboundClaims = false;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true, ValidIssuer = TokenService.Issuer,
+                ValidateAudience = true, ValidAudience = TokenService.Issuer,
+                ValidateIssuerSigningKey = true, IssuerSigningKey = key,
+                ValidateLifetime = true, ClockSkew = TimeSpan.Zero,
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256]
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = async context =>
+                {
+                    if (!Guid.TryParse(context.Principal?.FindFirst("sub")?.Value, out var user) ||
+                        !Guid.TryParse(context.Principal?.FindFirst("sid")?.Value, out var session) ||
+                        !await context.HttpContext.RequestServices.GetRequiredService<AuthRepository>().IsSessionActiveAsync(user, session, context.HttpContext.RequestAborted))
+                        context.Fail("Invalid session.");
+                },
+                OnChallenge = async context =>
+                {
+                    context.HandleResponse(); context.Response.StatusCode = 401;
+                    context.Response.Headers.WWWAuthenticate = "Bearer";
+                    await context.Response.WriteAsJsonAsync(new ApiErrorResponse("UNAUTHORIZED", "Authentication required."));
+                },
+                OnForbidden = async context =>
+                {
+                    context.Response.StatusCode = 403;
+                    await context.Response.WriteAsJsonAsync(new ApiErrorResponse("FORBIDDEN", "Access denied."));
+                }
+            };
+        });
+        services.AddAuthorization(options => options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
@@ -36,25 +91,22 @@ public static class Extensions
 
     public static WebApplication UseCommonMiddleware(this WebApplication app)
     {
-        app.MapControllers();
         app.UseExceptionHandler(errorApp =>
         {
             errorApp.Run(async context =>
             {
                 var feature = context.Features.Get<IExceptionHandlerFeature>();
-                context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
-                context.Response.ContentType = "application/json";
-
-                var payload = new ApiErrorResponse(
-                    Code: "INTERNAL_ERROR",
-                    Message: app.Environment.IsDevelopment() && feature?.Error is not null
-                        ? feature.Error.Message
-                        : "An unexpected error occurred.");
-
-                await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
+                var error = feature?.Error as ApiException;
+                context.Response.StatusCode = error?.Status ?? 500;
+                await context.Response.WriteAsJsonAsync(new ApiErrorResponse(error?.Code ?? "INTERNAL_ERROR", error?.Message ?? "An unexpected error occurred."));
             });
         });
 
+        app.UseHttpsRedirection();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapControllers();
+        if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
         return app;
     }
 
