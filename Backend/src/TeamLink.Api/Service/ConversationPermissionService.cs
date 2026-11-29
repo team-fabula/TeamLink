@@ -1,4 +1,4 @@
-using TeamLink.Api.Common;
+using TeamLink.Api.Exceptions;
 using TeamLink.Api.Model;
 using TeamLink.Api.Repository;
 using TeamLink.Api.Schema.Enum;
