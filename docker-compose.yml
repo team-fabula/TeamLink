@@ -28,6 +28,7 @@ services:
     environment:
       - ConnectionStrings__DefaultConnection
       - Auth__SigningKey
+      - ASPNETCORE_ENVIRONMENT
     ports:
       - "${API_HOST_PORT:-8080}:8080"
     depends_on:
