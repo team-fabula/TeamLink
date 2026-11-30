@@ -9,26 +9,51 @@ using TeamLink.Api.Settings;
 
 namespace TeamLink.Api.Service;
 
-public sealed class TokenService(SymmetricSecurityKey key, IOptions<AuthSettings> options)
+public sealed class TokenService
 {
-    public static string NewRefreshToken()
-    {
-        return Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-    }
 
-    public static string HashRefreshToken(string token)
+    private readonly AuthSettings _settings;
+    private readonly SigningCredentials _signingCredentials;
+    private readonly JwtSecurityTokenHandler _tokenHandler;
+
+    public TokenService(SymmetricSecurityKey key, IOptions<AuthSettings> options)
     {
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        _settings = options.Value;
+        _signingCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        _tokenHandler = new JwtSecurityTokenHandler();
     }
 
     public string CreateAccessToken(Session session)
     {
-        var settings = options.Value;
-        var token = new JwtSecurityToken(settings.Issuer, settings.Issuer,
-            [new Claim("sub", session.UserId.ToString()), new Claim("sid", session.Id.ToString())],
-            expires: DateTime.UtcNow.AddMinutes(settings.AccessTokenMinutes),
-            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+        Claim[] claims =
+        [
+            new(JwtRegisteredClaimNames.Sub, session.UserId.ToString()),
+            new("sid", session.Id.ToString())
+        ];
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        var token = new JwtSecurityToken(
+            issuer: _settings.Issuer,
+            audience: _settings.Issuer,
+            claims: claims,
+            expires: DateTime.UtcNow.AddMinutes(_settings.AccessTokenMinutes),
+            signingCredentials: _signingCredentials);
+
+        return _tokenHandler.WriteToken(token);
+    }
+
+    public (string Token, string Hash) NewRefreshToken()
+    {
+        var randomBytes = RandomNumberGenerator.GetBytes(32);
+        var token = Convert.ToHexString(randomBytes);
+        var hash = HashRefreshToken(token);
+
+        return (token, hash);
+    }
+
+    public string HashRefreshToken(string token)
+    {
+        var tokenBytes = Encoding.UTF8.GetBytes(token);
+        var hashBytes = SHA256.HashData(tokenBytes);
+        return Convert.ToHexString(hashBytes);
     }
 }

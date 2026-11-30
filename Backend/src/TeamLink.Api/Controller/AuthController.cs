@@ -1,8 +1,9 @@
 using System.Security.Claims;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using TeamLink.Api.Exceptions;
+using TeamLink.Api.Common.Authentication;
 using TeamLink.Api.Schema.Enum;
 using TeamLink.Api.Schema.Request;
 using TeamLink.Api.Schema.Response;
@@ -12,64 +13,67 @@ using TeamLink.Api.Settings;
 namespace TeamLink.Api.Controller;
 
 [ApiController]
-[Route("api/auth")]
-[Authorize]
-public sealed class AuthController(AuthService auth, IOptions<AuthSettings> options) : ControllerBase
+[Route("api/v{version:apiVersion}/[controller]")]
+[ApiVersion("1.0")]
+public sealed class AuthController : ControllerBase
 {
-    private string CookieName => options.Value.RefreshCookieName;
+    private readonly AuthService _authService;
+    private readonly IOptions<AuthSettings> _options;
+    private readonly CookieService _cookieService;
 
-    private CookieOptions RefreshCookie => new()
+    public AuthController(AuthService authService, CookieService cookieService, IOptions<AuthSettings> options)
     {
-        HttpOnly = true,
-        Secure = true,
-        SameSite = SameSiteMode.Strict,
-        Path = "/api/auth",
-        MaxAge = TimeSpan.FromDays(options.Value.RefreshTokenDays)
-    };
+        _authService = authService;
+        _options = options;
+        _cookieService = cookieService;
+    }
 
     [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<ActionResult<UserResponse>> Register(RegisterRequest request, CancellationToken ct)
+    [ProducesResponseType(typeof(TokenResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<TokenResponse>> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
-        return StatusCode(201, await auth.RegisterAsync(request, ct));
+        var result = await _authService.RegisterAsync(request, ct);
+        return RespondWithAuthResult(result);
     }
 
     [AllowAnonymous]
     [HttpPost("login")]
-    public async Task<ActionResult<TokenResponse>> Login(LoginRequest request, CancellationToken ct)
+    [ProducesResponseType(typeof(TokenResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<TokenResponse>> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        return Respond(await auth.LoginAsync(request, ct));
+        var result = await _authService.LoginAsync(request, ct);
+        return RespondWithAuthResult(result);
     }
 
     [AllowAnonymous]
     [HttpPost("refresh")]
-    public async Task<ActionResult<TokenResponse>> Refresh(RefreshRequest request, CancellationToken ct)
+    [ProducesResponseType(typeof(TokenResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<TokenResponse>> Refresh(CancellationToken ct, [FromBody] RefreshRequest? request = null)
     {
-        var token = Request.Cookies[CookieName] ?? request.RefreshToken;
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            throw new ApiException(401, "INVALID_SESSION", "Session is invalid or expired.");
-        }
-
-        return Respond(await auth.RefreshAsync(token, ct));
+        var refreshToken = _cookieService.GetRefreshToken(Request) ?? request?.RefreshToken;
+        var result = await _authService.RefreshAsync(refreshToken, ct);
+        return RespondWithAuthResult(result);
     }
 
     [HttpPost("logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
-        await auth.LogoutAsync(Guid.Parse(User.FindFirstValue("sub")!),
-            Guid.Parse(User.FindFirstValue("sid")!), ct);
+        var (userId, sessionId) = User.GetSessionInfo();
 
-        Response.Cookies.Delete(CookieName, RefreshCookie);
+        await _authService.LogoutAsync(userId, sessionId, ct);
+
+        _cookieService.ClearRefreshToken(Response);
         return NoContent();
     }
 
-    private ActionResult<TokenResponse> Respond((TokenResponse Response, SessionPlatform Platform, string Refresh) result)
+    private ActionResult<TokenResponse> RespondWithAuthResult(AuthResult result)
     {
         Response.Headers.CacheControl = "no-store";
         if (result.Platform == SessionPlatform.WEB)
         {
-            Response.Cookies.Append(CookieName, result.Refresh, RefreshCookie);
+            _cookieService.SetRefreshToken(Response, result.RefreshToken);
         }
 
         return Ok(result.Response);

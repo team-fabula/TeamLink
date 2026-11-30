@@ -13,183 +13,218 @@ using TeamLink.Api.Settings;
 
 namespace TeamLink.Api.Service;
 
-public sealed class AuthService(AuthRepository repository, TokenService tokens, IOptions<AuthSettings> options)
+public sealed class AuthService
 {
-    private AuthSettings Settings => options.Value;
-    private static readonly string DummyHash = BCrypt.Net.BCrypt.HashPassword("dummy-password-not-used", 12);
+    private readonly AuthRepository _authRepository;
+    private readonly TokenService _tokenService;
+    private readonly AuthSettings _authSettings;
+    private readonly PasswordHasherService _passwordHasherService;
 
-    public async Task<UserResponse> RegisterAsync(RegisterRequest request, CancellationToken ct)
+    public AuthService(AuthRepository authRepository, TokenService tokenService, PasswordHasherService passwordHasherService, IOptions<AuthSettings> options)
     {
-        if (request.Password != request.ConfirmPassword || !request.Password.Any(char.IsLetter) ||
-            !request.Password.Any(char.IsDigit) || string.IsNullOrWhiteSpace(request.FirstName) ||
-            string.IsNullOrWhiteSpace(request.LastName))
-        {
-            throw new ApiException(400, "INVALID_REGISTRATION", "Names are required and password must contain a letter and digit.");
-        }
+        _authRepository = authRepository;
+        _tokenService = tokenService;
+        _authSettings = options.Value;
+        _passwordHasherService = passwordHasherService;
+    }
 
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    public async Task<AuthResult> RegisterAsync(RegisterRequest request, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var platform = request.Platform!.Value;
+        
         var user = new User
         {
             FirstName = request.FirstName.Trim(),
             LastName = request.LastName.Trim(),
-            Email = Normalize(request.Email),
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(PasswordInput(request.Password), Settings.PasswordWorkFactor),
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            Email = NormalizeEmail(request.Email),
+            PasswordHash = _passwordHasherService.Hash(request.Password),
+            CreatedAt = now,
+            UpdatedAt = now
         };
 
-        repository.Add(user);
+        var (session, authResult) = BuildSessionAndTokens(user, platform, request.DeviceInfo, now);
+
         try
         {
-            await repository.SaveAsync(ct);
+            _authRepository.AddUser(user);
+            _authRepository.AddSession(session);
+            await _authRepository.SaveAsync(ct);
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DuplicateEntityException)
         {
-            throw new ApiException(409, "EMAIL_EXISTS", "Email is already registered.");
+            throw ApiException.Conflict(ErrorCodes.EmailExists, "Email is already registered.");
         }
 
-        return ToUser(user);
+        return authResult;
     }
 
-    public async Task<(TokenResponse Response, SessionPlatform Platform, string Refresh)> LoginAsync(LoginRequest request, CancellationToken ct)
+    public async Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken ct)
     {
-        var email = Normalize(request.Email);
-        var password = PasswordInput(request.Password);
+        var email = NormalizeEmail(request.Email);
         string? verifiedHash = null;
-        var validPassword = false;
+        var isPasswordValid = false;
 
-        while (true)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             ct.ThrowIfCancellationRequested();
-            var user = await repository.FindUserAsync(email, ct);
+
+            var user = await _authRepository.FindUserAsync(email, ct);
             if (user is null)
             {
-                BCrypt.Net.BCrypt.Verify(password, DummyHash);
+                _passwordHasherService.VerifyDummy(request.Password);
                 throw InvalidLogin();
             }
 
             if (user.LockedUntil > DateTime.UtcNow)
-            {
                 throw InvalidLogin();
-            }
 
-            // Verify outside the transaction and retry only if the stored password changes.
             if (verifiedHash != user.PasswordHash)
             {
-                validPassword = BCrypt.Net.BCrypt.Verify(password, user.PasswordHash);
+                isPasswordValid = _passwordHasherService.Verify(request.Password, user.PasswordHash);
                 verifiedHash = user.PasswordHash;
             }
 
-            var now = DateTime.UtcNow;
-            if (!validPassword)
+            if (!isPasswordValid)
             {
-                var attempts = user.LockedUntil.HasValue ? 1 : user.FailedLoginAttempts + 1;
-                DateTime? lockedUntil = attempts >= Settings.MaxFailedLoginAttempts
-                    ? now.AddMinutes(Settings.LockoutMinutes)
-                    : null;
-
-                if (await repository.UpdateLoginStateAsync(user, attempts, lockedUntil, ct) == 1)
+                if (await TryRecordFailedAttemptAsync(user, ct))
                 {
                     throw InvalidLogin();
                 }
-
                 continue;
             }
 
-            var refresh = TokenService.NewRefreshToken();
-            var session = new Session
+            var loginResult = await TryCreateSessionAsync(user, request, ct);
+            if (loginResult is not null)
             {
-                UserId = user.Id,
-                RefreshTokenHash = TokenService.HashRefreshToken(refresh),
-                Platform = request.Platform!.Value,
-                DeviceInfo = request.DeviceInfo,
-                CreatedAt = now,
-                ExpiresAt = now.AddDays(Settings.RefreshTokenDays)
-            };
-
-            var result = Result(user, session, refresh);
-
-            // Keep the transaction limited to resetting login state and inserting the session.
-            // Disposal rolls back uncommitted changes if an exception occurs.
-            await using var transaction = await repository.BeginAsync(ct);
-            if (await repository.UpdateLoginStateAsync(user, 0, null, ct) != 1)
-            {
-                continue;
+                return loginResult;
             }
-
-            repository.Add(session);
-            await repository.SaveAsync(ct);
-            await transaction.CommitAsync(ct);
-            return result;
         }
+
+        throw InvalidLogin();
     }
 
-    public async Task<(TokenResponse Response, SessionPlatform Platform, string Refresh)> RefreshAsync(string refresh, CancellationToken ct)
+    public async Task<AuthResult> RefreshAsync(string? refreshToken, CancellationToken ct)
     {
-        var oldHash = TokenService.HashRefreshToken(refresh);
-        var session = await repository.FindSessionByHashAsync(oldHash, ct);
-        if (session is null || session.RevokedAt != null || session.ExpiresAt <= DateTime.UtcNow)
-        {
+        if (string.IsNullOrWhiteSpace(refreshToken))
             throw InvalidSession();
-        }
 
-        var user = await repository.GetUserAsync(session.UserId, ct);
-        var next = TokenService.NewRefreshToken();
-        var result = Result(user, session, next);
+        var now = DateTime.UtcNow;
+        var oldHash = _tokenService.HashRefreshToken(refreshToken);
+
+        var session = await _authRepository.FindSessionByHashAsync(oldHash, ct);
+        if (session is null || session.RevokedAt is not null || session.ExpiresAt <= now)
+            throw InvalidSession();
+
+        var user = await _authRepository.GetUserAsync(session.UserId, ct);
+        if (user is null)
+            throw InvalidSession();
+
+        var (nextRefreshToken, nextHash) = _tokenService.NewRefreshToken();
+
+        // var result = Result(user, session, nextRefreshToken);
 
         // Only one request can replace the same refresh token.
-        var updated = await repository.RotateRefreshTokenAsync(session.Id, oldHash,
-            TokenService.HashRefreshToken(next), DateTime.UtcNow, ct);
-
+        var updated = await _authRepository.RotateRefreshTokenAsync(session.Id, oldHash, nextHash, now, ct);
         if (updated != 1)
         {
             throw InvalidSession();
         }
 
-        return result;
+        var accessToken = _tokenService.CreateAccessToken(session);
+        var responseRefreshToken = session.Platform == SessionPlatform.WEB ? null : nextRefreshToken;
+        var tokenResponse = new TokenResponse(
+            AccessToken: accessToken,
+            RefreshToken: responseRefreshToken,
+            ExpiresIn: _authSettings.AccessTokenMinutes * 60,
+            User: new UserResponse(user)
+        );
+
+        return new AuthResult(tokenResponse, session.Platform, nextRefreshToken);
     }
 
     public async Task LogoutAsync(Guid userId, Guid sessionId, CancellationToken ct)
     {
-        if (await repository.RevokeSessionAsync(userId, sessionId, DateTime.UtcNow, ct) != 1)
-        {
-            throw InvalidSession();
-        }
+        await _authRepository.RevokeSessionAsync(userId, sessionId, DateTime.UtcNow, ct);
     }
 
     public Task<bool> IsSessionActiveAsync(Guid userId, Guid sessionId, CancellationToken ct)
     {
-        return repository.IsSessionActiveAsync(userId, sessionId, ct);
-    }
-
-    private (TokenResponse, SessionPlatform, string) Result(User user, Session session, string refresh)
-    {
-        var response = new TokenResponse(tokens.CreateAccessToken(session),
-            session.Platform == SessionPlatform.WEB ? null : refresh,
-            Settings.AccessTokenMinutes * 60, ToUser(user));
-
-        return (response, session.Platform, refresh);
-    }
-
-    private static string Normalize(string email) => email.Trim().ToLowerInvariant();
-
-    // Prehash to avoid bcrypt's 72-byte input limit, including Unicode passwords.
-    private static string PasswordInput(string password)
-    {
-        return Convert.ToBase64String(SHA384.HashData(Encoding.UTF8.GetBytes(password)));
+        return _authRepository.IsSessionActiveAsync(userId, sessionId, ct);
     }
 
     private static ApiException InvalidLogin()
     {
-        return new ApiException(401, "INVALID_LOGIN", "Email or password is incorrect. Please try again.");
+        return ApiException.Unauthorized(ErrorCodes.InvalidCredentials, "Email or password is incorrect. Please try again.");
     }
 
     private static ApiException InvalidSession()
     {
-        return new ApiException(401, "INVALID_SESSION", "Session is invalid or expired.");
+        return ApiException.Unauthorized(ErrorCodes.InvalidToken, "Token is invalid or expired.");
     }
 
-    private static UserResponse ToUser(User user)
+
+
+    private async Task<bool> TryRecordFailedAttemptAsync(User user, CancellationToken ct)
     {
-        return new UserResponse(user.Id, user.FirstName, user.LastName, user.Email);
+        var now = DateTime.UtcNow;
+        // If logic reaches, it means that LockedUntil is either null or in the past
+        var attempts = user.LockedUntil.HasValue ? 1 : user.FailedLoginAttempts + 1;
+        DateTime? lockedUntil = attempts >= _authSettings.MaxFailedLoginAttempts
+            ? now.AddMinutes(_authSettings.LockoutMinutes)
+            : null;
+
+        var updatedRows = await _authRepository.UpdateLoginStateAsync(user, attempts, lockedUntil, ct);
+        return updatedRows == 1;
+    }
+
+    private async Task<AuthResult?> TryCreateSessionAsync(User user, LoginRequest request, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var (session, authResult) = BuildSessionAndTokens(user, request.Platform!.Value, request.DeviceInfo, now);
+
+        await using var transaction = await _authRepository.BeginTransactionAsync(ct);
+
+        if (await _authRepository.UpdateLoginStateAsync(user, 0, lockedUntil: null, ct) != 1)
+        {
+            return null;
+        }
+
+        // User data is not changed; we can continue with creating the session
+
+        _authRepository.AddSession(session);
+        await _authRepository.SaveAsync(ct);
+        await transaction.CommitAsync(ct);
+
+        return authResult;
+    }
+
+    private (Session Session, AuthResult Result) BuildSessionAndTokens(User user, SessionPlatform platform, string deviceInfo, DateTime now)
+    {
+        var (refreshToken, refreshTokenHash) = _tokenService.NewRefreshToken();
+
+        var session = new Session
+        {
+            UserId = user.Id,
+            RefreshTokenHash = refreshTokenHash,
+            Platform = platform,
+            DeviceInfo = deviceInfo,
+            CreatedAt = now,
+            ExpiresAt = now.AddDays(_authSettings.RefreshTokenDays)
+        };
+
+        var accessToken = _tokenService.CreateAccessToken(session);
+
+        var responseRefreshToken = platform == SessionPlatform.WEB ? null : refreshToken;
+        var tokenResponse = new TokenResponse(
+            AccessToken: accessToken,
+            RefreshToken: responseRefreshToken,
+            ExpiresIn: _authSettings.AccessTokenMinutes * 60,
+            User: new UserResponse(user)
+        );
+
+        return (session, new AuthResult(tokenResponse, platform, refreshToken));
     }
 }

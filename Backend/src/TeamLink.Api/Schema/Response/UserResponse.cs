@@ -1,3 +1,5 @@
+using TeamLink.Api.Model;
+
 namespace TeamLink.Api.Schema.Response;
 
 public sealed record UserResponse(
@@ -5,11 +7,7 @@ public sealed record UserResponse(
     string FirstName,
     string LastName,
     string Email
-);
-
-public sealed record TokenResponse(
-    string AccessToken,
-    string? RefreshToken,
-    int ExpiresIn,
-    UserResponse User
-);
+)
+{
+    public UserResponse(User user) : this(user.Id, user.FirstName, user.LastName, user.Email) {}
+};

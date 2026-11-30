@@ -8,6 +8,9 @@ public sealed class AuthSettings
     public string RefreshCookieName { get; set; } = string.Empty;
 
     [Required(AllowEmptyStrings = false)]
+    public string RefreshCookiePath { get; init; } = string.Empty;
+
+    [Required(AllowEmptyStrings = false)]
     public string Issuer { get; set; } = string.Empty;
 
     [Required(AllowEmptyStrings = false)]
