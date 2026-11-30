@@ -5,7 +5,7 @@ using TeamLink.Api.Service;
 
 namespace TeamLink.Api.Common.Authentication;
 
-public sealed class JwtAuthenticationEvents(AuthService auth) : JwtBearerEvents
+public sealed class JwtAuthenticationEvents(IAuthService auth) : JwtBearerEvents
 {
     /*
         iss - Issuer

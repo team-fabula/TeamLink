@@ -41,11 +41,11 @@ public static class Extensions
             .AddOpenApi();
 
         services.AddJwtAuthentication(configuration);
-        services.AddSingleton<TokenService>();
-        services.AddSingleton<PasswordHasherService>();
-        services.AddSingleton<CookieService>();
-        services.AddScoped<AuthRepository>();
-        services.AddScoped<AuthService>();
+        services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
+        services.AddSingleton<ICookieService, CookieService>();
+        services.AddScoped<IAuthRepository, AuthRepository>();
+        services.AddScoped<IAuthService, AuthService>();
 
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))

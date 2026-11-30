@@ -3,7 +3,7 @@ using TeamLink.Api.Settings;
 
 namespace TeamLink.Api.Service;
 
-public sealed class CookieService
+public sealed class CookieService : ICookieService
 {
     private readonly AuthSettings _settings;
 

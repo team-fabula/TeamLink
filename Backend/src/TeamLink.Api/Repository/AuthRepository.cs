@@ -7,7 +7,7 @@ using TeamLink.Api.Model;
 
 namespace TeamLink.Api.Repository;
 
-public sealed class AuthRepository
+public sealed class AuthRepository : IAuthRepository
 {
     private readonly ApplicationDbContext _db;
 

@@ -9,7 +9,7 @@ using TeamLink.Api.Settings;
 
 namespace TeamLink.Api.Service;
 
-public sealed class TokenService
+public sealed class TokenService : ITokenService
 {
 
     private readonly AuthSettings _settings;

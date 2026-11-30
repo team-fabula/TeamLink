@@ -17,11 +17,11 @@ namespace TeamLink.Api.Controller;
 [ApiVersion("1.0")]
 public sealed class AuthController : ControllerBase
 {
-    private readonly AuthService _authService;
+    private readonly IAuthService _authService;
     private readonly IOptions<AuthSettings> _options;
-    private readonly CookieService _cookieService;
+    private readonly ICookieService _cookieService;
 
-    public AuthController(AuthService authService, CookieService cookieService, IOptions<AuthSettings> options)
+    public AuthController(IAuthService authService, ICookieService cookieService, IOptions<AuthSettings> options)
     {
         _authService = authService;
         _options = options;

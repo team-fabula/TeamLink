@@ -13,14 +13,14 @@ using TeamLink.Api.Settings;
 
 namespace TeamLink.Api.Service;
 
-public sealed class AuthService
+public sealed class AuthService : IAuthService
 {
-    private readonly AuthRepository _authRepository;
-    private readonly TokenService _tokenService;
+    private readonly IAuthRepository _authRepository;
+    private readonly ITokenService _tokenService;
     private readonly AuthSettings _authSettings;
-    private readonly PasswordHasherService _passwordHasherService;
+    private readonly IPasswordHasherService _passwordHasherService;
 
-    public AuthService(AuthRepository authRepository, TokenService tokenService, PasswordHasherService passwordHasherService, IOptions<AuthSettings> options)
+    public AuthService(IAuthRepository authRepository, ITokenService tokenService, IPasswordHasherService passwordHasherService, IOptions<AuthSettings> options)
     {
         _authRepository = authRepository;
         _tokenService = tokenService;

@@ -5,7 +5,7 @@ using TeamLink.Api.Settings;
 
 namespace TeamLink.Api.Service;
 
-public sealed class PasswordHasherService
+public sealed class PasswordHasherService : IPasswordHasherService
 {
     private readonly int _workFactor;
     private readonly string _dummyHash;
