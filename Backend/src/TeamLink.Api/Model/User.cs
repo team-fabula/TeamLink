@@ -23,6 +23,9 @@ public sealed class User
     [Required]
     public required string PasswordHash { get; set; }
 
+    public int FailedLoginAttempts { get; set; }
+    public DateTime? LockedUntil { get; set; }
+
     public string? AvatarUrl { get; set; }
     public string? Bio { get; set; }
     public bool IsOnline { get; set; }

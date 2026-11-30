@@ -16,7 +16,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261127033034_InitialTeamLinkSchema";
+    public override string LastMigrationId => "20261129120000_AuthLoginLockout";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -400,6 +400,12 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Email")
                     .IsRequired()
                     .HasColumnType("text");
+
+                b.Property<int>("FailedLoginAttempts")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("FirstName")
                     .IsRequired()

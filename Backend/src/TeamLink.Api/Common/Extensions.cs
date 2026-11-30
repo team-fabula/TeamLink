@@ -1,25 +1,55 @@
-using System.Net;
-using System.Text.Json;
-using Microsoft.AspNetCore.Diagnostics;
+using System.Text.Json.Serialization;
+using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TeamLink.Api.Common.Authentication;
+using TeamLink.Api.Common.Middleware;
 using TeamLink.Api.Data;
+using TeamLink.Api.Repository;
+using TeamLink.Api.Service;
 
 namespace TeamLink.Api.Common;
 
-public sealed record ApiErrorResponse(string Code, string Message);
-
 public static class Extensions
 {
-    
-    public static IServiceCollection AddCommonServices(
-        this IServiceCollection services,
-        IConfiguration configuration)
+    public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddControllers();
-        
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+        services.AddProblemDetails();
+        services.AddControllers()
+            .AddJsonOptions(options =>
+            {
+                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+            });
+
+        services.ConfigureHttpJsonOptions(options =>
+        {
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        });
+
+        services.AddApiVersioning(options =>
+            {
+                options.DefaultApiVersion = new ApiVersion(1, 0);
+                options.ApiVersionReader = new UrlSegmentApiVersionReader();
+                options.ReportApiVersions = true;
+            })
+            .AddMvc()
+            .AddApiExplorer(options =>
+            {
+                options.GroupNameFormat = "'v'VVV";
+                options.SubstituteApiVersionInUrl = true;
+            })
+            .AddOpenApi();
+
+        services.AddJwtAuthentication(configuration);
+        services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<IPasswordHasherService, PasswordHasherService>();
+        services.AddSingleton<ICookieService, CookieService>();
+        services.AddScoped<IAuthRepository, AuthRepository>();
+        services.AddScoped<IAuthService, AuthService>();
+
+        var connectionString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
@@ -36,24 +66,14 @@ public static class Extensions
 
     public static WebApplication UseCommonMiddleware(this WebApplication app)
     {
+        app.UseMiddleware<ExceptionHandlingMiddleware>();
+        app.UseHttpsRedirection();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapControllers();
-        app.UseExceptionHandler(errorApp =>
-        {
-            errorApp.Run(async context =>
-            {
-                var feature = context.Features.Get<IExceptionHandlerFeature>();
-                context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
-                context.Response.ContentType = "application/json";
 
-                var payload = new ApiErrorResponse(
-                    Code: "INTERNAL_ERROR",
-                    Message: app.Environment.IsDevelopment() && feature?.Error is not null
-                        ? feature.Error.Message
-                        : "An unexpected error occurred.");
-
-                await context.Response.WriteAsync(JsonSerializer.Serialize(payload));
-            });
-        });
+        if (app.Environment.IsDevelopment())
+            app.MapOpenApi().WithDocumentPerVersion().AllowAnonymous();
 
         return app;
     }
