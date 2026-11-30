@@ -91,7 +91,7 @@ public sealed class AuthRepository : IAuthRepository
 
     public async Task<int> SaveAsync(CancellationToken ct)
     {
-        try 
+        try
         {
             return await _db.SaveChangesAsync(ct);
         }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore.Migrations;
 namespace TeamLink.Api.Data.Migrations;
+
 public partial class _20261129120000_AuthLoginLockout : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

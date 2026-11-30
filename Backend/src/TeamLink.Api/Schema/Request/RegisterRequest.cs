@@ -9,7 +9,7 @@ public sealed record RegisterRequest(
     [Required, EmailAddress, StringLength(254)] string Email,
     [Required, StringLength(256, MinimumLength = 8)] string Password,
     [Required] string ConfirmPassword,
-    
+
     [Required, EnumDataType(typeof(SessionPlatform))] SessionPlatform? Platform,
     [Required, StringLength(256)] string DeviceInfo
 ) : IValidatableObject

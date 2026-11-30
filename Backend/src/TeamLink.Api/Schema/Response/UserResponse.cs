@@ -9,5 +9,5 @@ public sealed record UserResponse(
     string Email
 )
 {
-    public UserResponse(User user) : this(user.Id, user.FirstName, user.LastName, user.Email) {}
+    public UserResponse(User user) : this(user.Id, user.FirstName, user.LastName, user.Email) { }
 };

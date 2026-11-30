@@ -34,7 +34,7 @@ public sealed class AuthService : IAuthService
     {
         var now = DateTime.UtcNow;
         var platform = request.Platform!.Value;
-        
+
         var user = new User
         {
             FirstName = request.FirstName.Trim(),
