@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TeamLink.Api.Data.Converters;
 using TeamLink.Api.Model;
 
 namespace TeamLink.Api.Data;
@@ -28,5 +29,6 @@ public class ApplicationDbContext : DbContext
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<Enum>().HaveConversion<string>();
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
     }
 }
