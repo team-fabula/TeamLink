@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -14,12 +15,20 @@ public static class Extensions
     public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddProblemDetails();
-        services.AddControllers();
+        services.AddControllers()
+            .AddJsonOptions(options =>
+            {
+                options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+            });
+
+        services.ConfigureHttpJsonOptions(options =>
+        {
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        });
 
         services.AddApiVersioning(options =>
             {
                 options.DefaultApiVersion = new ApiVersion(1, 0);
-                options.AssumeDefaultVersionWhenUnspecified = true;
                 options.ApiVersionReader = new UrlSegmentApiVersionReader();
                 options.ReportApiVersions = true;
             })
@@ -28,12 +37,8 @@ public static class Extensions
             {
                 options.GroupNameFormat = "'v'VVV";
                 options.SubstituteApiVersionInUrl = true;
-            });
-
-        services.AddOpenApi("v1", options =>
-        {
-            options.ShouldInclude = description => description.GroupName == "v1";
-        });
+            })
+            .AddOpenApi();
 
         services.AddJwtAuthentication(configuration);
         services.AddSingleton<TokenService>();
@@ -68,7 +73,7 @@ public static class Extensions
         app.MapControllers();
 
         if (app.Environment.IsDevelopment())
-            app.MapOpenApi().AllowAnonymous();
+            app.MapOpenApi().WithDocumentPerVersion().AllowAnonymous();
 
         return app;
     }
