@@ -124,8 +124,6 @@ public sealed class AuthService
 
         var (nextRefreshToken, nextHash) = _tokenService.NewRefreshToken();
 
-        // var result = Result(user, session, nextRefreshToken);
-
         // Only one request can replace the same refresh token.
         var updated = await _authRepository.RotateRefreshTokenAsync(session.Id, oldHash, nextHash, now, ct);
         if (updated != 1)
@@ -152,7 +150,8 @@ public sealed class AuthService
 
     public Task<bool> IsSessionActiveAsync(Guid userId, Guid sessionId, CancellationToken ct)
     {
-        return _authRepository.IsSessionActiveAsync(userId, sessionId, ct);
+        var now = DateTime.UtcNow;
+        return _authRepository.IsSessionActiveAsync(userId, sessionId, now, ct);
     }
 
     private static ApiException InvalidLogin()

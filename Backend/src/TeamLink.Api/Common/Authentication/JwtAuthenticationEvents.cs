@@ -19,10 +19,7 @@ public sealed class JwtAuthenticationEvents(AuthService auth) : JwtBearerEvents
 
     public override async Task TokenValidated(TokenValidatedContext context)
     {
-        var hasUserId = Guid.TryParse(context.Principal?.FindFirst("sub")?.Value, out var userId);
-        var hasSessionId = Guid.TryParse(context.Principal?.FindFirst("sid")?.Value, out var sessionId);
-
-        if (!hasUserId || !hasSessionId)
+        if (!context.Principal.TryGetSessionInfo(out var userId, out var sessionId))
         {
             context.Fail("Invalid token claims.");
             return;

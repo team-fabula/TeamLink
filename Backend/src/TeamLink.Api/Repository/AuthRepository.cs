@@ -18,13 +18,25 @@ public sealed class AuthRepository
 
     public Task<User?> FindUserAsync(string email, CancellationToken ct)
     {
-        return _db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Email == email, ct);
+        return _db.Users
+            .AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Email == email, ct);
+    }
+
+    public Task<User?> GetUserAsync(Guid id, CancellationToken ct)
+    {
+        return _db.Users
+            .AsNoTracking()
+            .SingleOrDefaultAsync(u => u.Id == id, ct);
     }
 
     public Task<int> UpdateLoginStateAsync(User user, int failedAttempts, DateTime? lockedUntil, CancellationToken ct)
     {
-        return _db.Users.Where(u => u.Id == user.Id && u.PasswordHash == user.PasswordHash &&
-                u.FailedLoginAttempts == user.FailedLoginAttempts && u.LockedUntil == user.LockedUntil)
+        return _db.Users
+            .Where(u => u.Id == user.Id
+                        && u.PasswordHash == user.PasswordHash
+                        && u.FailedLoginAttempts == user.FailedLoginAttempts
+                        && u.LockedUntil == user.LockedUntil)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(u => u.FailedLoginAttempts, failedAttempts)
                 .SetProperty(u => u.LockedUntil, lockedUntil), ct);
@@ -32,31 +44,39 @@ public sealed class AuthRepository
 
     public Task<Session?> FindSessionByHashAsync(string hash, CancellationToken ct)
     {
-        return _db.Sessions.AsNoTracking().SingleOrDefaultAsync(s => s.RefreshTokenHash == hash, ct);
+        return _db.Sessions
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.RefreshTokenHash == hash, ct);
     }
 
     public Task<int> RotateRefreshTokenAsync(Guid sessionId, string oldHash, string newHash, DateTime now, CancellationToken ct)
     {
-        return _db.Sessions.Where(s => s.Id == sessionId && s.RefreshTokenHash == oldHash &&
-                s.RevokedAt == null && s.ExpiresAt > now)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.RefreshTokenHash, newHash), ct);
+        return _db.Sessions
+            .Where(s => s.Id == sessionId
+                        && s.RefreshTokenHash == oldHash
+                        && s.RevokedAt == null
+                        && s.ExpiresAt > now)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.RefreshTokenHash, newHash), ct);
     }
 
     public Task<int> RevokeSessionAsync(Guid userId, Guid sessionId, DateTime now, CancellationToken ct)
     {
-        return _db.Sessions.Where(s => s.Id == sessionId && s.UserId == userId && s.RevokedAt == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.RevokedAt, (DateTime?)now), ct);
+        return _db.Sessions
+            .Where(s => s.Id == sessionId
+                        && s.UserId == userId
+                        && s.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.RevokedAt, (DateTime?)now), ct);
     }
 
-    public Task<User> GetUserAsync(Guid id, CancellationToken ct)
+    public Task<bool> IsSessionActiveAsync(Guid user, Guid session, DateTime now, CancellationToken ct)
     {
-        return _db.Users.AsNoTracking().SingleAsync(u => u.Id == id, ct);
-    }
-
-    public Task<bool> IsSessionActiveAsync(Guid user, Guid session, CancellationToken ct)
-    {
-        return _db.Sessions.AnyAsync(s => s.Id == session && s.UserId == user &&
-            s.RevokedAt == null && s.ExpiresAt > DateTime.UtcNow, ct);
+        return _db.Sessions
+            .AnyAsync(s => s.Id == session
+                        && s.UserId == user
+                        && s.RevokedAt == null
+                        && s.ExpiresAt > now, ct);
     }
 
     public void AddUser(User user)
@@ -69,20 +89,28 @@ public sealed class AuthRepository
         _db.Sessions.Add(session);
     }
 
-    public Task<int> SaveAsync(CancellationToken ct)
+    public async Task<int> SaveAsync(CancellationToken ct)
     {
         try 
         {
-            return _db.SaveChangesAsync(ct);
+            return await _db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException e) when (IsUniqueViolation(e))
         {
-            throw new DuplicateEntityException("User with the same email already exists.", e);
+            throw new DuplicateEntityException("Duplicate entity found.", e);
         }
     }
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct)
     {
         return _db.Database.BeginTransactionAsync(ct);
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException e)
+    {
+        return e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation
+        };
     }
 }
