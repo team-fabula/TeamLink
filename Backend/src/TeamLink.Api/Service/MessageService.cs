@@ -9,8 +9,8 @@ namespace TeamLink.Api.Service;
 
 public sealed class MessageService : IMessageService
 {
-    private const int MaxContentLength = 4000; 
-    private const int PageSize = 50;           
+    private const int MaxContentLength = 4000;
+    private const int PageSize = 50;
     private const int MaxSearchResults = 50;
 
     private readonly IMessageRepository _repository;
@@ -104,11 +104,11 @@ public sealed class MessageService : IMessageService
         if (message.SenderId != userId)
             throw ApiException.Forbidden(ErrorCodes.Forbidden, "Only the sender can delete this message.");
         if (message.IsDeleted)
-            return; 
+            return;
 
         message.IsDeleted = true;
         message.DeletedAt = DateTime.UtcNow;
-        message.Content = null; 
+        message.Content = null;
 
         if (message.PinnedMessage is not null)
             _repository.RemovePin(message.PinnedMessage);
@@ -209,7 +209,7 @@ public sealed class MessageService : IMessageService
         return participant ?? throw ApiException.Forbidden(ErrorCodes.Forbidden, "You are not a participant of this conversation.");
     }
 
-    
+
     private async Task<Message> LoadVisibleMessageAsync(Guid userId, Guid messageId, CancellationToken ct)
     {
         var message = await _repository.GetMessageAsync(messageId, ct) ?? throw MessageNotFound();

@@ -6,7 +6,7 @@ public interface IMessageRepository
 {
     void AddReaction(Reaction reaction);
     void AddPin(PinnedMessage pin);
-    
+
     Task<ConversationParticipant?> GetActiveParticipantAsync(Guid conversationId, Guid userId, CancellationToken ct);
     Task<Conversation?> GetConversationAsync(Guid conversationId, CancellationToken ct);
 
