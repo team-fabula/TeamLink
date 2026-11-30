@@ -41,8 +41,6 @@ public static class Extensions
         services.AddSingleton<CookieService>();
         services.AddScoped<AuthRepository>();
         services.AddScoped<AuthService>();
-        services.AddScoped<PermissionRepository>();
-        services.AddScoped<ConversationPermissionService>();
 
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))
