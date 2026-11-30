@@ -1,0 +1,122 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using TeamLink.Api.Data;
+using TeamLink.Api.Exceptions;
+using TeamLink.Api.Model;
+
+namespace TeamLink.Api.Repository;
+
+public sealed class MessageRepository : IMessageRepository
+{
+    private readonly ApplicationDbContext _db;
+    public void AddReaction(Reaction reaction) => _db.Reactions.Add(reaction);
+    public void AddPin(PinnedMessage pin) => _db.PinnedMessages.Add(pin);
+
+    public MessageRepository(ApplicationDbContext db)
+    {
+        _db = db;
+    }
+
+    public Task<ConversationParticipant?> GetActiveParticipantAsync(Guid conversationId, Guid userId, CancellationToken ct)
+    {
+        return _db.ConversationParticipants
+            .AsNoTracking()
+            .SingleOrDefaultAsync(p => p.ConversationId == conversationId
+                                       && p.UserId == userId
+                                       && p.LeftAt == null, ct);
+    }
+
+    public Task<Conversation?> GetConversationAsync(Guid conversationId, CancellationToken ct)
+    {
+        return _db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId, ct);
+    }
+
+    public Task<Message?> GetMessageAsync(Guid messageId, CancellationToken ct)
+    {
+        return _db.Messages
+            .Include(m => m.Reactions)
+            .Include(m => m.Attachments)
+            .Include(m => m.PinnedMessage)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(m => m.Id == messageId, ct);
+    }
+
+    public Task<List<Message>> GetHistoryAsync(Guid conversationId, DateTime visibleFrom, DateTime? before, int take, CancellationToken ct)
+    {
+        var query = WithDetails(_db.Messages.AsNoTracking())
+            .Where(m => m.ConversationId == conversationId && m.CreatedAt >= visibleFrom);
+
+        if (before.HasValue)
+            query = query.Where(m => m.CreatedAt < before.Value);
+
+        return query
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(take)
+            .ToListAsync(ct);
+    }
+
+    public Task<List<Message>> SearchAsync(Guid conversationId, DateTime visibleFrom, string query, int take, CancellationToken ct)
+    {
+        var escaped = query.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+        var pattern = $"%{escaped}%";
+
+        return WithDetails(_db.Messages.AsNoTracking())
+            .Where(m => m.ConversationId == conversationId
+                        && m.CreatedAt >= visibleFrom
+                        && !m.IsDeleted
+                        && m.Content != null
+                        && EF.Functions.ILike(m.Content, pattern, "\\"))
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(take)
+            .ToListAsync(ct);
+    }
+
+    public Task<List<Message>> GetPinnedAsync(Guid conversationId, DateTime visibleFrom, CancellationToken ct)
+    {
+        return WithDetails(_db.Messages.AsNoTracking())
+            .Where(m => m.ConversationId == conversationId
+                        && m.CreatedAt >= visibleFrom
+                        && m.PinnedMessage != null)
+            .OrderByDescending(m => m.PinnedMessage!.PinnedAt)
+            .ToListAsync(ct);
+    }
+
+    public void AddMessage(Message message) => _db.Messages.Add(message);
+
+    public void RemoveAttachments(IEnumerable<Attachment> attachments) => _db.Attachments.RemoveRange(attachments);
+
+    public void RemoveReaction(Reaction reaction) => _db.Reactions.Remove(reaction);
+
+    public void RemovePin(PinnedMessage pin) => _db.PinnedMessages.Remove(pin);
+
+    public async Task<int> SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (IsUniqueViolation(e))
+        {
+            throw new DuplicateEntityException("Duplicate entity found.", e);
+        }
+    }
+
+    private static IQueryable<Message> WithDetails(IQueryable<Message> query)
+    {
+        return query
+            .Include(m => m.Reactions)
+            .Include(m => m.Attachments)
+            .Include(m => m.PinnedMessage)
+            .AsSplitQuery();
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException e)
+    {
+        return e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation
+        };
+    }
+}
