@@ -38,6 +38,7 @@ public static class Extensions
         services.AddJwtAuthentication(configuration);
         services.AddSingleton<TokenService>();
         services.AddSingleton<PasswordHasherService>();
+        services.AddSingleton<CookieService>();
         services.AddScoped<AuthRepository>();
         services.AddScoped<AuthService>();
         services.AddScoped<PermissionRepository>();
