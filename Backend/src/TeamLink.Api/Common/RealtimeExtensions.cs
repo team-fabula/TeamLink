@@ -10,12 +10,7 @@ public static class RealtimeExtensions
 {
     public static IServiceCollection AddCommonRealtime(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddSignalR(options =>
-            {
-                options.MaximumReceiveMessageSize = 32 * 1024;
-                options.KeepAliveInterval = TimeSpan.FromSeconds(15);
-                options.ClientTimeoutInterval = TimeSpan.FromSeconds(30);
-            })
+        services.AddSignalR()
             .AddJsonProtocol(options =>
             {
                 options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -31,7 +26,11 @@ public static class RealtimeExtensions
 
     public static WebApplication UseCommonRealtime(this WebApplication app)
     {
-        app.MapHub<ChatHub>("/hubs/chat");
+        var hubPath = app.Configuration["SignalR:Path"];
+        if (string.IsNullOrWhiteSpace(hubPath))
+            throw new InvalidOperationException("SignalR path 'SignalR:Path' is not configured.");
+
+        app.MapHub<ChatHub>(hubPath);
 
         return app;
     }
