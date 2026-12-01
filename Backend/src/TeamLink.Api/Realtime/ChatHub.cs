@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.SignalR;
 using TeamLink.Api.Realtime.Service;
 using TeamLink.Api.Common.Authentication;
+using Microsoft.AspNetCore.Authorization;
 
 namespace TeamLink.Api.Realtime;
 
+[Authorize]
 public sealed class ChatHub : Hub<IChatClient>
 {
     private readonly IConnectionRegistry _connectionRegistry;
