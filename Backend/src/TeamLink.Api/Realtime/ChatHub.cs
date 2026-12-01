@@ -14,7 +14,7 @@ public sealed class ChatHub : Hub<IChatClient>
     }
 
     public static string UserGroup(Guid userId) => $"user:{userId}";
-    
+
     public override async Task OnConnectedAsync()
     {
         var (userId, sessionId) = Context.User!.GetSessionInfo();

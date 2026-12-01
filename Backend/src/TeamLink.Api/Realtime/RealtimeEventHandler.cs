@@ -22,7 +22,7 @@ public sealed class RealtimeEventHandler : IEventHandler
     public async Task HandleAsync(DomainEvent e, CancellationToken ct)
     {
         if (e is not IDeliverableEvent deliverable) return;
-        
+
         var envelope = Map(e);
         if (envelope is null)
         {
@@ -31,7 +31,8 @@ public sealed class RealtimeEventHandler : IEventHandler
         }
 
         var groups = deliverable.RecipientIds.Distinct().Select(ChatHub.UserGroup).ToList();
-        if (groups.Count > 0) {
+        if (groups.Count > 0)
+        {
             await _hubContext.Clients.Groups(groups).ReceiveEvent(envelope);
         }
     }
@@ -41,24 +42,24 @@ public sealed class RealtimeEventHandler : IEventHandler
         object? payload = e switch
         {
             // Messages
-            MessageSentEvent x            => new MessageSentPayload(x.Message),
-            MessageEditedEvent x          => new MessageEditedPayload(x.MessageId, x.Content, x.EditedAt),
-            MessageDeletedEvent x         => new MessageDeletedPayload(x.MessageId),
-            ReactionChangedEvent x        => new ReactionChangedPayload(x.ActorId, x.MessageId, x.Reaction),
-            PinChangedEvent x             => new PinChangedPayload(x.ActorId, x.MessageId, x.IsPinned),
-            MessagesDeliveredEvent x      => new MessagesDeliveredPayload(x.ActorId, x.MessageIds, x.DeliveredAt),
-            MessagesReadEvent x           => new MessagesReadPayload(x.ActorId, x.LastReadMessageId, x.ReadAt),
+            MessageSentEvent x => new MessageSentPayload(x.Message),
+            MessageEditedEvent x => new MessageEditedPayload(x.MessageId, x.Content, x.EditedAt),
+            MessageDeletedEvent x => new MessageDeletedPayload(x.MessageId),
+            ReactionChangedEvent x => new ReactionChangedPayload(x.ActorId, x.MessageId, x.Reaction),
+            PinChangedEvent x => new PinChangedPayload(x.ActorId, x.MessageId, x.IsPinned),
+            MessagesDeliveredEvent x => new MessagesDeliveredPayload(x.ActorId, x.MessageIds, x.DeliveredAt),
+            MessagesReadEvent x => new MessagesReadPayload(x.ActorId, x.LastReadMessageId, x.ReadAt),
 
             // Conversations
-            ConversationCreatedEvent x    => new ConversationCreatedPayload(x.ConversationType, x.Name, x.ParticipantIds),
-            ParticipantAddedEvent x       => new ParticipantChangedPayload(x.ActorId, x.ParticipantId),
-            ParticipantRemovedEvent x     => new ParticipantChangedPayload(x.ActorId, x.ParticipantId),
-            ParticipantLeftEvent x        => new ParticipantChangedPayload(x.ActorId, x.ActorId),
+            ConversationCreatedEvent x => new ConversationCreatedPayload(x.ConversationType, x.Name, x.ParticipantIds),
+            ParticipantAddedEvent x => new ParticipantChangedPayload(x.ActorId, x.ParticipantId),
+            ParticipantRemovedEvent x => new ParticipantChangedPayload(x.ActorId, x.ParticipantId),
+            ParticipantLeftEvent x => new ParticipantChangedPayload(x.ActorId, x.ActorId),
             ParticipantRoleChangedEvent x => new ParticipantRoleChangedPayload(x.ActorId, x.ParticipantId, x.NewRole),
 
             // System
-            NotificationCreatedEvent x    => new NotificationCreatedPayload(x.Notification),
-            PresenceChangedEvent x        => new PresenceChangedPayload(x.UserId, x.IsOnline, x.LastSeenAt),
+            NotificationCreatedEvent x => new NotificationCreatedPayload(x.Notification),
+            PresenceChangedEvent x => new PresenceChangedPayload(x.UserId, x.IsOnline, x.LastSeenAt),
 
             _ => null
         };
