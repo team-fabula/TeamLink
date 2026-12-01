@@ -24,4 +24,13 @@ public sealed class ConnectionRegistry : IConnectionRegistry
         connection = default;
         return false;
     }
+
+    public void AbortSession(Guid sessionId)
+    {
+        foreach (var connection in _connections.Values)
+        {
+            if (connection.SessionId == sessionId)
+                connection.Context.Abort();
+        }
+    }
 }
