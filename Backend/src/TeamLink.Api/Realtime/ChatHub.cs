@@ -4,7 +4,7 @@ using TeamLink.Api.Common.Authentication;
 
 namespace TeamLink.Api.Realtime;
 
-public sealed class ChatHub : Hub
+public sealed class ChatHub : Hub<IChatClient>
 {
     private readonly IConnectionRegistry _connectionRegistry;
 
@@ -12,11 +12,13 @@ public sealed class ChatHub : Hub
     {
         _connectionRegistry = connectionRegistry;
     }
+
+    public static string UserGroup(Guid userId) => $"user:{userId}";
     
     public override async Task OnConnectedAsync()
     {
         var (userId, sessionId) = Context.User!.GetSessionInfo();
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"user:{userId}", Context.ConnectionAborted);
+        await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId), Context.ConnectionAborted);
         _connectionRegistry.Register(Context, userId, sessionId);
         await base.OnConnectedAsync();
     }
