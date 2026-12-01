@@ -1,0 +1,40 @@
+using Microsoft.AspNetCore.SignalR;
+using TeamLink.Api.Realtime.Service;
+using TeamLink.Api.Common.Authentication;
+
+namespace TeamLink.Api.Realtime;
+
+public sealed class ChatHub : Hub
+{
+    private readonly IConnectionRegistry _connectionRegistry;
+
+    public ChatHub(IConnectionRegistry connectionRegistry)
+    {
+        _connectionRegistry = connectionRegistry;
+    }
+    
+    public override async Task OnConnectedAsync()
+    {
+        var (userId, sessionId) = Context.User!.GetSessionInfo();
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"user:{userId}", Context.ConnectionAborted);
+        _connectionRegistry.Register(Context, userId, sessionId);
+        await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        if (_connectionRegistry.Remove(Context.ConnectionId, out var connection))
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"user:{connection.UserId}");
+        }
+
+        await base.OnDisconnectedAsync(exception);
+    }
+
+    public Task Typing(Guid conversationId)
+    {
+        var (userId, _) = Context.User!.GetSessionInfo();
+        // TODO: Typing indicator logic to be implemented.
+        return Task.CompletedTask;
+    }
+}
