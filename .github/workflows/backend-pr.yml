@@ -1,0 +1,63 @@
+name: Backend PR Verification
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'Backend/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/backend-pr.yml'
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Restore dependencies
+        working-directory: ./Backend
+        run: dotnet restore TeamLink.slnx
+
+      - name: Check code formatting
+        working-directory: ./Backend
+        run: dotnet format TeamLink.slnx --verify-no-changes
+
+      - name: Build solution
+        working-directory: ./Backend
+        run: dotnet build TeamLink.slnx --configuration Release --no-restore
+
+      - name: Check vulnerable packages
+        working-directory: ./Backend
+        run: dotnet list TeamLink.slnx package --vulnerable --include-transitive
+
+      - name: Start services with Docker Compose (Smoke Test)
+        env:
+          ASPNETCORE_ENVIRONMENT: "Development"
+          ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=teamlink;Username=postgres;Password=postgres"
+          Auth__SigningKey: "ci-temporary-super-secret-signing-key-at-least-32-chars"
+        run: docker compose up -d --build --wait
+
+      - name: Verify API responds (Health / OpenAPI check)
+        run: |
+          for i in {1..15}; do
+            if curl -f -s http://localhost:8080/openapi/v1.json > /dev/null; then
+              echo "API successfully responded"
+              exit 0
+            fi
+            echo "Waiting for API to respond ($i/15)..."
+            sleep 2
+          done
+          echo "API did not respond within the expected time!"
+          docker compose logs api
+          exit 1
+
+      - name: Teardown containers
+        if: always()
+        run: docker compose down -v
