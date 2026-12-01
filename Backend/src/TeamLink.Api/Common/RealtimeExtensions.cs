@@ -18,8 +18,8 @@ public static class RealtimeExtensions
             });
 
         services.AddSingleton<IConnectionRegistry, ConnectionRegistry>();
-        services.AddSingleton<ChatEventHandler>();
-        services.AddSingleton<IEventHandler>(serviceProvider => serviceProvider.GetRequiredService<ChatEventHandler>());
+        services.AddSingleton<RealtimeEventHandler>();
+        services.AddSingleton<IEventHandler>(serviceProvider => serviceProvider.GetRequiredService<RealtimeEventHandler>());
 
         return services;
     }

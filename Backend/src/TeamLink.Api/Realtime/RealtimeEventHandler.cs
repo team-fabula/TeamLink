@@ -8,12 +8,12 @@ using TeamLink.Api.Schema.Response;
 
 namespace TeamLink.Api.Realtime;
 
-public sealed class ChatEventHandler : IEventHandler
+public sealed class RealtimeEventHandler : IEventHandler
 {
     private readonly IHubContext<ChatHub, IChatClient> _hubContext;
-    private readonly ILogger<ChatEventHandler> _logger;
+    private readonly ILogger<RealtimeEventHandler> _logger;
 
-    public ChatEventHandler(IHubContext<ChatHub, IChatClient> hubContext, ILogger<ChatEventHandler> logger)
+    public RealtimeEventHandler(IHubContext<ChatHub, IChatClient> hubContext, ILogger<RealtimeEventHandler> logger)
     {
         _hubContext = hubContext;
         _logger = logger;
