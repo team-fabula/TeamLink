@@ -17,6 +17,9 @@ public sealed class ApiException : Exception
     public static ApiException Unauthorized(string code, string message) =>
         new(StatusCodes.Status401Unauthorized, code, message);
 
+    public static ApiException Forbidden(string code, string message) =>
+        new(StatusCodes.Status403Forbidden, code, message);
+
     public static ApiException NotFound(string code, string message) =>
         new(StatusCodes.Status404NotFound, code, message);
 
