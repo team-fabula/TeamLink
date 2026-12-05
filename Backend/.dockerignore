@@ -17,6 +17,7 @@ coverlet.runsettings
 *.sqlite-shm
 *.sqlite-wal
 uploads/
+**/uploads/
 logs/
 
 # Git

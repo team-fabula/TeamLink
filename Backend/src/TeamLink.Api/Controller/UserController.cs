@@ -11,6 +11,7 @@ namespace TeamLink.Api.Controller;
 
 [ApiController]
 [Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/v{version:apiVersion}/users")]
 [ApiVersion("1.0")]
 public sealed class UserController : ControllerBase
