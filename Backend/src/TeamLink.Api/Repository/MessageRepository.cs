@@ -9,8 +9,6 @@ namespace TeamLink.Api.Repository;
 public sealed class MessageRepository : IMessageRepository
 {
     private readonly ApplicationDbContext _db;
-    public void AddReaction(Reaction reaction) => _db.Reactions.Add(reaction);
-    public void AddPin(PinnedMessage pin) => _db.PinnedMessages.Add(pin);
 
     public MessageRepository(ApplicationDbContext db)
     {
@@ -84,6 +82,10 @@ public sealed class MessageRepository : IMessageRepository
     }
 
     public void AddMessage(Message message) => _db.Messages.Add(message);
+
+    public void AddReaction(Reaction reaction) => _db.Reactions.Add(reaction);
+
+    public void AddPin(PinnedMessage pin) => _db.PinnedMessages.Add(pin);
 
     public void RemoveAttachments(IEnumerable<Attachment> attachments) => _db.Attachments.RemoveRange(attachments);
 
