@@ -33,17 +33,19 @@ public sealed class ConversationController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
-    // GET api/v1/Conversation/{conversationId}/message
+    // GET api/v1/Conversation/{conversationId}/message?before=...&beforeId=...&limit=...
     [HttpGet("{conversationId:guid}/message")]
     [ProducesResponseType(typeof(MessagePageResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<MessagePageResponse>> GetHistory(
         Guid conversationId,
         [FromQuery] DateTimeOffset? before,
+        [FromQuery] Guid? beforeId,
         [FromQuery, Range(1, 50)] int? limit,
         CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
-        var result = await _messageService.GetHistoryAsync(userId, conversationId, before?.UtcDateTime, limit, ct);
+        var result = await _messageService.GetHistoryAsync(
+            userId, conversationId, before?.UtcDateTime, beforeId, limit, ct);
         return Ok(result);
     }
 

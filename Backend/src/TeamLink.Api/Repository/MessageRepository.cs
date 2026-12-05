@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using TeamLink.Api.Data;
 using TeamLink.Api.Exceptions;
@@ -39,13 +40,37 @@ public sealed class MessageRepository : IMessageRepository
             .SingleOrDefaultAsync(m => m.Id == messageId, ct);
     }
 
-    public Task<List<Message>> GetHistoryAsync(Guid conversationId, DateTime visibleFrom, DateTime? before, int take, CancellationToken ct)
+    public Task<Message?> GetMessageForUpdateAsync(Guid messageId, CancellationToken ct)
+    {
+        return _db.Messages
+            .FromSqlInterpolated($"""SELECT * FROM "Messages" WHERE "Id" = {messageId} FOR UPDATE""")
+            .Include(m => m.Reactions)
+            .Include(m => m.Attachments)
+            .Include(m => m.PinnedMessage)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(ct);
+    }
+
+    public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct)
+    {
+        return _db.Database.BeginTransactionAsync(ct);
+    }
+
+    public Task<List<Message>> GetHistoryAsync(Guid conversationId, DateTime visibleFrom, DateTime? before, Guid? beforeId, int take, CancellationToken ct)
     {
         var query = WithDetails(_db.Messages.AsNoTracking())
             .Where(m => m.ConversationId == conversationId && m.CreatedAt >= visibleFrom);
 
-        if (before.HasValue)
+        if (before.HasValue && beforeId.HasValue)
+        {
+            var b = before.Value;
+            var id = beforeId.Value;
+            query = query.Where(m => m.CreatedAt < b || (m.CreatedAt == b && m.Id.CompareTo(id) < 0));
+        }
+        else if (before.HasValue)
+        {
             query = query.Where(m => m.CreatedAt < before.Value);
+        }
 
         return query
             .OrderByDescending(m => m.CreatedAt)

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Storage;
 using TeamLink.Api.Model;
 
 namespace TeamLink.Api.Repository;
@@ -11,8 +12,9 @@ public interface IMessageRepository
     Task<Conversation?> GetConversationAsync(Guid conversationId, CancellationToken ct);
 
     Task<Message?> GetMessageAsync(Guid messageId, CancellationToken ct);
+    Task<Message?> GetMessageForUpdateAsync(Guid messageId, CancellationToken ct);
 
-    Task<List<Message>> GetHistoryAsync(Guid conversationId, DateTime visibleFrom, DateTime? before, int take, CancellationToken ct);
+    Task<List<Message>> GetHistoryAsync(Guid conversationId, DateTime visibleFrom, DateTime? before, Guid? beforeId, int take, CancellationToken ct);
     Task<List<Message>> SearchAsync(Guid conversationId, DateTime visibleFrom, string query, int take, CancellationToken ct);
     Task<List<Message>> GetPinnedAsync(Guid conversationId, DateTime visibleFrom, CancellationToken ct);
 
@@ -21,5 +23,6 @@ public interface IMessageRepository
     void RemoveReaction(Reaction reaction);
     void RemovePin(PinnedMessage pin);
 
+    Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct);
     Task<int> SaveAsync(CancellationToken ct);
 }

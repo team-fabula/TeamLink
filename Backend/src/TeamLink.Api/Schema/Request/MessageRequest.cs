@@ -3,5 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace TeamLink.Api.Schema.Request;
 
 public sealed record MessageRequest(
-    [Required, StringLength(4000)] string Content
-);
+    [Required, StringLength(MessageRequest.MaxContentLength)] string Content
+)
+{
+    public const int MaxContentLength = 4000;
+}
