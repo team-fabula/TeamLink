@@ -45,6 +45,20 @@ src/
 
 Import from `src/` with the `@/` alias, e.g. `import { x } from '@/lib/x'`.
 
+## Routing (Just how Expo Works)
+
+Routes come from files in `src/app/` (Expo Router):
+
+- `index.tsx` is `/`
+- `login.tsx` is `/login`
+- `conversations/[id].tsx` is `/conversations/<id>` (read the id with `useLocalSearchParams`)
+- `_layout.tsx` wraps the routes in its folder. App-wide providers and auth redirects go in `src/app/_layout.tsx`.
+
+Keep screens thin: put logic and components in `src/features/` and `src/components/`, and import them into the route file.
+
+Docs: https://docs.expo.dev/router/introduction/
+This site holds all Expo docs.
+
 ## Conventions (just look out for this in PR's if yall telling Claude what to do)
 
 - TypeScript strict mode, including `noUncheckedIndexedAccess`. Avoid `any`.
