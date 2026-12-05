@@ -39,7 +39,7 @@ public sealed class MessageRepository : IMessageRepository
             .AsSplitQuery()
             .SingleOrDefaultAsync(m => m.Id == messageId, ct);
     }
-    
+
     public Task<int> UpdateLastMessageAtAsync(Guid conversationId, DateTime at, CancellationToken ct)
     {
         return _db.Conversations
