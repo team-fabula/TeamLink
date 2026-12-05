@@ -26,7 +26,8 @@ public sealed class ConversationController : ControllerBase
     [HttpPost("{conversationId:guid}/message")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<MessageResponse>> Send(
-        Guid conversationId, [FromBody] MessageRequest request, CancellationToken ct)    {
+        Guid conversationId, [FromBody] MessageRequest request, CancellationToken ct)
+    {
         var (userId, _) = User.GetSessionInfo();
         var result = await _messageService.SendAsync(userId, conversationId, request, ct);
         return StatusCode(StatusCodes.Status201Created, result);
@@ -74,7 +75,8 @@ public sealed class ConversationController : ControllerBase
     [HttpPatch("{conversationId:guid}/message/{messageId:guid}")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<MessageResponse>> Edit(
-        Guid conversationId, Guid messageId, [FromBody] MessageRequest request, CancellationToken ct)    {
+        Guid conversationId, Guid messageId, [FromBody] MessageRequest request, CancellationToken ct)
+    {
         var (userId, _) = User.GetSessionInfo();
         var result = await _messageService.EditAsync(userId, conversationId, messageId, request, ct);
         return Ok(result);
