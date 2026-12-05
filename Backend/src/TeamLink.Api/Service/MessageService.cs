@@ -20,7 +20,7 @@ public sealed class MessageService : IMessageService
         _repository = repository;
     }
 
-    public async Task<MessageResponse> SendAsync(Guid userId, Guid conversationId, SendMessageRequest request, CancellationToken ct)
+    public async Task<MessageResponse> SendAsync(Guid userId, Guid conversationId, MessageRequest request, CancellationToken ct)
     {
         await RequireParticipantAsync(conversationId, userId, ct);
 
@@ -80,7 +80,7 @@ public sealed class MessageService : IMessageService
         return rows.Select(m => new MessageResponse(m)).ToList();
     }
 
-    public async Task<MessageResponse> EditAsync(Guid userId, Guid conversationId, Guid messageId, EditMessageRequest request, CancellationToken ct)
+    public async Task<MessageResponse> EditAsync(Guid userId, Guid conversationId, Guid messageId, MessageRequest request, CancellationToken ct)
     {
         var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
 
