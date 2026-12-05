@@ -28,6 +28,8 @@ services:
     environment:
       - ConnectionStrings__DefaultConnection
       - Auth__SigningKey
+    volumes:
+      - teamlink-avatar-data:/app/uploads/avatars
     ports:
       - "${API_HOST_PORT:-8080}:8080"
     depends_on:
@@ -39,3 +41,4 @@ services:
 
 volumes:
   teamlink-postgres-data:
+  teamlink-avatar-data:

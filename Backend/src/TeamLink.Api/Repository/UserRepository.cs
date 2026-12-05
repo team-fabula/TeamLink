@@ -37,6 +37,16 @@ public sealed class UserRepository : IUserRepository
             .ToListAsync(ct);
     }
 
+    public Task<int> UpdateAvatarAsync(Guid userId, string? expectedAvatarUrl, string avatarUrl, DateTime now, CancellationToken ct)
+    {
+        // A concurrent replacement must not overwrite an avatar it did not read.
+        return _db.Users
+            .Where(u => u.Id == userId && u.AvatarUrl == expectedAvatarUrl)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(u => u.AvatarUrl, avatarUrl)
+                .SetProperty(u => u.UpdatedAt, u => u.UpdatedAt < now ? now : u.UpdatedAt), ct);
+    }
+
     public Task<int> UpdateProfileAsync(Guid userId, string? firstName, string? lastName, string? bio, DateTime now, CancellationToken ct)
     {
         // Update only the provided fields. An empty bio clears the existing value.

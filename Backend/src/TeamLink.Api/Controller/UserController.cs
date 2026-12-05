@@ -40,6 +40,28 @@ public sealed class UserController : ControllerBase
         return Ok(result);
     }
 
+    [HttpPut("me/avatar")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(UploadAvatarRequest.MaxRequestSize)]
+    [RequestFormLimits(MultipartBodyLengthLimit = UploadAvatarRequest.MaxFileSize)]
+    [ProducesResponseType(typeof(UserProfileResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<UserProfileResponse>> UploadAvatar([FromForm] UploadAvatarRequest request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _userService.UploadAvatarAsync(userId, request, ct);
+        return Ok(result);
+    }
+
+    [HttpGet("{id:guid}/avatar/{fileName}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAvatar(Guid id, string fileName, CancellationToken ct)
+    {
+        var result = await _userService.GetAvatarAsync(id, fileName, ct);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(result.Content, result.ContentType);
+    }
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(PublicUserResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<PublicUserResponse>> GetUser(Guid id, CancellationToken ct)
