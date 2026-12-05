@@ -96,7 +96,7 @@ public sealed class UserService : IUserService
 
         await using var stream = file.OpenReadStream();
         var header = new byte[8];
-        var read = await stream.ReadAtLeastAsync(header, header.Length, throwIfEndOfStream: false, cancellationToken: ct);
+        var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken: ct);
 
         // Do not trust the original file name or the supplied MIME type.
         if (read == 8 && header.AsSpan().SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
