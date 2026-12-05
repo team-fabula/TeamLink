@@ -12,5 +12,6 @@ public sealed record UserProfileResponse(
 )
 {
     public UserProfileResponse(User user) : this(
-        user.Id, user.FirstName, user.LastName, user.Email, user.AvatarUrl, user.Bio) { }
+        user.Id, user.FirstName, user.LastName, user.Email, user.AvatarUrl, user.Bio)
+    { }
 }
