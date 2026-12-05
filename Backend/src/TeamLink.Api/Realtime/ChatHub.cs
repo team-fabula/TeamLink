@@ -20,8 +20,8 @@ public sealed class ChatHub : Hub<IChatClient>
     public override async Task OnConnectedAsync()
     {
         var (userId, sessionId) = Context.User!.GetSessionInfo();
-        await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId), Context.ConnectionAborted);
         _connectionRegistry.Register(Context, userId, sessionId);
+        await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId), Context.ConnectionAborted);
         await base.OnConnectedAsync();
     }
 
