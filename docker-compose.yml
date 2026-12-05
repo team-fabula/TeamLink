@@ -28,6 +28,7 @@ services:
     environment:
       - ConnectionStrings__DefaultConnection
       - Auth__SigningKey
+      - ASPNETCORE_ENVIRONMENT
     volumes:
       - teamlink-avatar-data:/app/uploads/avatars
     ports:
