@@ -26,6 +26,8 @@ public sealed class MessageService : IMessageService
         var content = request.Content.Trim();
         var now = DateTime.UtcNow;
 
+        await using var transaction = await _repository.BeginTransactionAsync(ct);
+
         var message = new Message
         {
             ConversationId = conversationId,
@@ -35,12 +37,10 @@ public sealed class MessageService : IMessageService
             CreatedAt = now
         };
         _repository.AddMessage(message);
-
-        var conversation = await _repository.GetConversationAsync(conversationId, ct);
-        if (conversation is not null && (conversation.LastMessageAt is null || conversation.LastMessageAt < now))
-            conversation.LastMessageAt = now;
-
         await _repository.SaveAsync(ct);
+
+        await _repository.UpdateLastMessageAtAsync(conversationId, now, ct);
+        await transaction.CommitAsync(ct);
 
         // TODO(events): publish MessageSent to all active participants, then notifications/realtime pick it up.
         // TODO(files): link attachment ids to the message here once the Attachment model supports unlinked uploads.
@@ -220,12 +220,10 @@ public sealed class MessageService : IMessageService
     }
 
 
-    // Locks the message row (FOR UPDATE), so it must be called inside a transaction.
     private async Task<Message> LoadVisibleMessageAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
         var message = await _repository.GetMessageForUpdateAsync(messageId, ct) ?? throw MessageNotFound();
 
-        // The message must belong to the conversation from the URL.
         if (message.ConversationId != conversationId)
             throw MessageNotFound();
 

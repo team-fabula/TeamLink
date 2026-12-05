@@ -17,6 +17,8 @@ public interface IMessageRepository
     Task<List<Message>> GetHistoryAsync(Guid conversationId, DateTime visibleFrom, DateTime? before, Guid? beforeId, int take, CancellationToken ct);
     Task<List<Message>> SearchAsync(Guid conversationId, DateTime visibleFrom, string query, int take, CancellationToken ct);
     Task<List<Message>> GetPinnedAsync(Guid conversationId, DateTime visibleFrom, CancellationToken ct);
+    
+    Task<int> UpdateLastMessageAtAsync(Guid conversationId, DateTime at, CancellationToken ct);
 
     void AddMessage(Message message);
     void RemoveAttachments(IEnumerable<Attachment> attachments);
