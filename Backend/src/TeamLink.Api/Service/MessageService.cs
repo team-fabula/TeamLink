@@ -80,9 +80,9 @@ public sealed class MessageService : IMessageService
         return rows.Select(m => new MessageResponse(m)).ToList();
     }
 
-    public async Task<MessageResponse> EditAsync(Guid userId, Guid messageId, EditMessageRequest request, CancellationToken ct)
+    public async Task<MessageResponse> EditAsync(Guid userId, Guid conversationId, Guid messageId, EditMessageRequest request, CancellationToken ct)
     {
-        var message = await LoadVisibleMessageAsync(userId, messageId, ct);
+        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
 
         if (message.SenderId != userId)
             throw ApiException.Forbidden(ErrorCodes.Forbidden, "Only the sender can edit this message.");
@@ -97,9 +97,9 @@ public sealed class MessageService : IMessageService
         return new MessageResponse(message);
     }
 
-    public async Task DeleteAsync(Guid userId, Guid messageId, CancellationToken ct)
+    public async Task DeleteAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        var message = await LoadVisibleMessageAsync(userId, messageId, ct);
+        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
 
         if (message.SenderId != userId)
             throw ApiException.Forbidden(ErrorCodes.Forbidden, "Only the sender can delete this message.");
@@ -120,9 +120,9 @@ public sealed class MessageService : IMessageService
         // TODO(events): publish MessageDeleted (and PinChanged if it was pinned).
     }
 
-    public async Task<MessageResponse> SetReactionAsync(Guid userId, Guid messageId, ReactionType reactionType, CancellationToken ct)
+    public async Task<MessageResponse> SetReactionAsync(Guid userId, Guid conversationId, Guid messageId, ReactionType reactionType, CancellationToken ct)
     {
-        var message = await LoadVisibleMessageAsync(userId, messageId, ct);
+        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
         EnsureNotDeleted(message);
 
         var existing = message.Reactions.FirstOrDefault(r => r.UserId == userId);
@@ -147,9 +147,9 @@ public sealed class MessageService : IMessageService
         return new MessageResponse(message);
     }
 
-    public async Task<MessageResponse> RemoveReactionAsync(Guid userId, Guid messageId, CancellationToken ct)
+    public async Task<MessageResponse> RemoveReactionAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        var message = await LoadVisibleMessageAsync(userId, messageId, ct);
+        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
 
         var existing = message.Reactions.FirstOrDefault(r => r.UserId == userId);
         if (existing is not null)
@@ -162,9 +162,9 @@ public sealed class MessageService : IMessageService
         return new MessageResponse(message);
     }
 
-    public async Task<MessageResponse> PinAsync(Guid userId, Guid messageId, CancellationToken ct)
+    public async Task<MessageResponse> PinAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        var message = await LoadVisibleMessageAsync(userId, messageId, ct);
+        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
         EnsureNotDeleted(message);
 
         if (message.PinnedMessage is null)
@@ -187,9 +187,9 @@ public sealed class MessageService : IMessageService
         return new MessageResponse(message);
     }
 
-    public async Task<MessageResponse> UnpinAsync(Guid userId, Guid messageId, CancellationToken ct)
+    public async Task<MessageResponse> UnpinAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        var message = await LoadVisibleMessageAsync(userId, messageId, ct);
+        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
 
         if (message.PinnedMessage is not null)
         {
@@ -210,9 +210,13 @@ public sealed class MessageService : IMessageService
     }
 
 
-    private async Task<Message> LoadVisibleMessageAsync(Guid userId, Guid messageId, CancellationToken ct)
+    private async Task<Message> LoadVisibleMessageAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
         var message = await _repository.GetMessageAsync(messageId, ct) ?? throw MessageNotFound();
+
+        // The message must belong to the conversation from the URL.
+        if (message.ConversationId != conversationId)
+            throw MessageNotFound();
 
         var participant = await _repository.GetActiveParticipantAsync(message.ConversationId, userId, ct);
         if (participant is null || message.CreatedAt < participant.JoinedAt)

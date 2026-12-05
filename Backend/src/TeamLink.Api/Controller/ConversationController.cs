@@ -11,19 +11,19 @@ namespace TeamLink.Api.Controller;
 
 [ApiController]
 [Authorize]
-[Route("api/v{version:apiVersion}")]
+[Route("api/v{version:apiVersion}/[controller]")]
 [ApiVersion("1.0")]
-public sealed class MessageController : ControllerBase
+public sealed class ConversationController : ControllerBase
 {
     private readonly IMessageService _messageService;
 
-    public MessageController(IMessageService messageService)
+    public ConversationController(IMessageService messageService)
     {
         _messageService = messageService;
     }
 
-
-    [HttpPost("conversations/{conversationId:guid}/messages")]
+    // POST api/v1/Conversation/{conversationId}/message
+    [HttpPost("{conversationId:guid}/message")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<MessageResponse>> Send(
         Guid conversationId, [FromBody] SendMessageRequest request, CancellationToken ct)
@@ -33,7 +33,8 @@ public sealed class MessageController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
-    [HttpGet("conversations/{conversationId:guid}/messages")]
+    // GET api/v1/Conversation/{conversationId}/message
+    [HttpGet("{conversationId:guid}/message")]
     [ProducesResponseType(typeof(MessagePageResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<MessagePageResponse>> GetHistory(
         Guid conversationId,
@@ -46,7 +47,8 @@ public sealed class MessageController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("conversations/{conversationId:guid}/messages/search")]
+    // GET api/v1/Conversation/{conversationId}/message/search?q=...
+    [HttpGet("{conversationId:guid}/message/search")]
     [ProducesResponseType(typeof(IReadOnlyList<MessageResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<MessageResponse>>> Search(
         Guid conversationId,
@@ -58,69 +60,80 @@ public sealed class MessageController : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet("conversations/{conversationId:guid}/pinned")]
+    // GET api/v1/Conversation/{conversationId}/message/pinned
+    [HttpGet("{conversationId:guid}/message/pinned")]
     [ProducesResponseType(typeof(IReadOnlyList<MessageResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<MessageResponse>>> GetPinned(Guid conversationId, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<MessageResponse>>> GetPinned(
+        Guid conversationId, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
         var result = await _messageService.GetPinnedAsync(userId, conversationId, ct);
         return Ok(result);
     }
 
-
-    [HttpPatch("messages/{messageId:guid}")]
+    // PATCH api/v1/Conversation/{conversationId}/message/{messageId}
+    [HttpPatch("{conversationId:guid}/message/{messageId:guid}")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<MessageResponse>> Edit(
-        Guid messageId, [FromBody] EditMessageRequest request, CancellationToken ct)
+        Guid conversationId, Guid messageId, [FromBody] EditMessageRequest request, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
-        var result = await _messageService.EditAsync(userId, messageId, request, ct);
+        var result = await _messageService.EditAsync(userId, conversationId, messageId, request, ct);
         return Ok(result);
     }
 
-    [HttpDelete("messages/{messageId:guid}")]
+    // DELETE api/v1/Conversation/{conversationId}/message/{messageId}
+    [HttpDelete("{conversationId:guid}/message/{messageId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Delete(Guid messageId, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid conversationId, Guid messageId, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
-        await _messageService.DeleteAsync(userId, messageId, ct);
+        await _messageService.DeleteAsync(userId, conversationId, messageId, ct);
         return NoContent();
     }
 
-    [HttpPut("messages/{messageId:guid}/reaction")]
+    // PUT api/v1/Conversation/{conversationId}/message/{messageId}/reaction
+    [HttpPut("{conversationId:guid}/message/{messageId:guid}/reaction")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
     public async Task<ActionResult<MessageResponse>> SetReaction(
-        Guid messageId, [FromBody] SetReactionRequest request, CancellationToken ct)
+        Guid conversationId, Guid messageId, [FromBody] SetReactionRequest request, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
-        var result = await _messageService.SetReactionAsync(userId, messageId, request.ReactionType!.Value, ct);
+        var result = await _messageService.SetReactionAsync(
+            userId, conversationId, messageId, request.ReactionType!.Value, ct);
         return Ok(result);
     }
 
-    [HttpDelete("messages/{messageId:guid}/reaction")]
+    // DELETE api/v1/Conversation/{conversationId}/message/{messageId}/reaction
+    [HttpDelete("{conversationId:guid}/message/{messageId:guid}/reaction")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<MessageResponse>> RemoveReaction(Guid messageId, CancellationToken ct)
+    public async Task<ActionResult<MessageResponse>> RemoveReaction(
+        Guid conversationId, Guid messageId, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
-        var result = await _messageService.RemoveReactionAsync(userId, messageId, ct);
+        var result = await _messageService.RemoveReactionAsync(userId, conversationId, messageId, ct);
         return Ok(result);
     }
 
-    [HttpPut("messages/{messageId:guid}/pin")]
+    // PUT api/v1/Conversation/{conversationId}/message/{messageId}/pin
+    [HttpPut("{conversationId:guid}/message/{messageId:guid}/pin")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<MessageResponse>> Pin(Guid messageId, CancellationToken ct)
+    public async Task<ActionResult<MessageResponse>> Pin(
+        Guid conversationId, Guid messageId, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
-        var result = await _messageService.PinAsync(userId, messageId, ct);
+        var result = await _messageService.PinAsync(userId, conversationId, messageId, ct);
         return Ok(result);
     }
 
-    [HttpDelete("messages/{messageId:guid}/pin")]
+    // DELETE api/v1/Conversation/{conversationId}/message/{messageId}/pin
+    [HttpDelete("{conversationId:guid}/message/{messageId:guid}/pin")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
-    public async Task<ActionResult<MessageResponse>> Unpin(Guid messageId, CancellationToken ct)
+    public async Task<ActionResult<MessageResponse>> Unpin(
+        Guid conversationId, Guid messageId, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
-        var result = await _messageService.UnpinAsync(userId, messageId, ct);
+        var result = await _messageService.UnpinAsync(userId, conversationId, messageId, ct);
         return Ok(result);
     }
 }

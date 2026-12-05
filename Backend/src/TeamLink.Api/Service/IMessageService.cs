@@ -10,10 +10,10 @@ public interface IMessageService
     Task<MessagePageResponse> GetHistoryAsync(Guid userId, Guid conversationId, DateTime? before, int? limit, CancellationToken ct);
     Task<IReadOnlyList<MessageResponse>> SearchAsync(Guid userId, Guid conversationId, string query, CancellationToken ct);
     Task<IReadOnlyList<MessageResponse>> GetPinnedAsync(Guid userId, Guid conversationId, CancellationToken ct);
-    Task<MessageResponse> EditAsync(Guid userId, Guid messageId, EditMessageRequest request, CancellationToken ct);
-    Task DeleteAsync(Guid userId, Guid messageId, CancellationToken ct);
-    Task<MessageResponse> SetReactionAsync(Guid userId, Guid messageId, ReactionType reactionType, CancellationToken ct);
-    Task<MessageResponse> RemoveReactionAsync(Guid userId, Guid messageId, CancellationToken ct);
-    Task<MessageResponse> PinAsync(Guid userId, Guid messageId, CancellationToken ct);
-    Task<MessageResponse> UnpinAsync(Guid userId, Guid messageId, CancellationToken ct);
+    Task<MessageResponse> EditAsync(Guid userId, Guid conversationId, Guid messageId, EditMessageRequest request, CancellationToken ct);
+    Task DeleteAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct);
+    Task<MessageResponse> SetReactionAsync(Guid userId, Guid conversationId, Guid messageId, ReactionType reactionType, CancellationToken ct);
+    Task<MessageResponse> RemoveReactionAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct);
+    Task<MessageResponse> PinAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct);
+    Task<MessageResponse> UnpinAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct);
 }
