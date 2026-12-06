@@ -20,6 +20,14 @@ public sealed class UserRepository : IUserRepository
             .SingleOrDefaultAsync(u => u.Id == userId, ct);
     }
 
+    public Task<List<User>> GetUsersAsync(Guid[] userIds, CancellationToken ct)
+    {
+        return _db.Users
+            .AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .ToListAsync(ct);
+    }
+
     public Task<List<User>> SearchAsync(Guid userId, string query, int take, CancellationToken ct)
     {
         var escaped = query.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
