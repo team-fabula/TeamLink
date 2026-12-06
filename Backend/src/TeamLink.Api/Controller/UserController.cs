@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using Asp.Versioning;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TeamLink.Api.Common.Authentication;
 using TeamLink.Api.Schema.Request;
@@ -10,9 +9,7 @@ using TeamLink.Api.Service;
 namespace TeamLink.Api.Controller;
 
 [ApiController]
-[Authorize]
-[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-[Route("api/v{version:apiVersion}/users")]
+[Route("api/v{version:apiVersion}/[controller]")]
 [ApiVersion("1.0")]
 public sealed class UserController : ControllerBase
 {
@@ -54,11 +51,11 @@ public sealed class UserController : ControllerBase
     }
 
     [HttpGet("{id:guid}/avatar/{fileName}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAvatar(Guid id, string fileName, CancellationToken ct)
     {
         var result = await _userService.GetAvatarAsync(id, fileName, ct);
-        Response.Headers.CacheControl = "private, no-store";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         return File(result.Content, result.ContentType);
     }

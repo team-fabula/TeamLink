@@ -70,7 +70,7 @@ public sealed class UserService : IUserService
         }
 
         // Remove the previous file only after the new URL has been committed.
-        var prefix = $"/api/v1/users/{userId}/avatar/";
+        var prefix = $"/api/v1/user/{userId}/avatar/";
         if (user.AvatarUrl is not null && user.AvatarUrl.StartsWith(prefix, StringComparison.Ordinal))
             TryDeleteAvatar(user.AvatarUrl[prefix.Length..]);
 
@@ -87,7 +87,7 @@ public sealed class UserService : IUserService
     }
 
     private static string AvatarUrl(Guid userId, string fileName) =>
-        $"/api/v1/users/{userId}/avatar/{fileName}";
+        $"/api/v1/user/{userId}/avatar/{fileName}";
 
     private static async Task<string> GetAvatarExtensionAsync(IFormFile file, CancellationToken ct)
     {
