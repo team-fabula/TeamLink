@@ -12,6 +12,19 @@ namespace TeamLink.Api.Common;
 
 public static class Extensions
 {
+    public static ILoggingBuilder AddApplicationLogging(this ILoggingBuilder logging, IHostEnvironment environment)
+    {
+        logging.ClearProviders();
+        logging.AddConsole();
+        logging.Configure(options =>
+            options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId | ActivityTrackingOptions.SpanId);
+
+        if (environment.IsDevelopment())
+            logging.AddDebug();
+
+        return logging;
+    }
+
     public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<RouteOptions>(options =>
@@ -74,6 +87,7 @@ public static class Extensions
         app.UseMiddleware<ExceptionHandlingMiddleware>();
         app.UseHttpsRedirection();
         app.UseAuthentication();
+        app.UseMiddleware<RequestLoggingScopeMiddleware>();
         app.UseAuthorization();
         app.MapControllers();
 
