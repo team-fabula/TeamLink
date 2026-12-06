@@ -1,4 +1,4 @@
-import { request, setAccessToken } from './client';
+import { refreshSession, request, setAccessToken } from './client';
 import { getDeviceInfo, PLATFORM } from './config';
 import type { RegisterRequest, TokenResponse } from './types';
 
@@ -25,6 +25,17 @@ export async function register(input: RegisterInput) {
     body: { ...input, platform: PLATFORM, deviceInfo: getDeviceInfo() },
   });
   return startSession(tokens);
+}
+
+// Call once when the app starts. Returns the user if the refresh cookie is still valid,
+// or null if the visitor has to log in. (The access token is lost on every page reload.)
+export async function restoreSession() {
+  try {
+    const tokens = await refreshSession();
+    return tokens.user;
+  } catch {
+    return null;
+  }
 }
 
 export async function logout() {

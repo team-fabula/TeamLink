@@ -1,4 +1,5 @@
 import { API_URL } from './config';
+import type { TokenResponse } from './types';
 
 // Error thrown for every failed request, so screens only need one catch.
 export class ApiError extends Error {
@@ -24,12 +25,14 @@ export function setAccessToken(token: string | null) {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  skipAuth?: boolean; // do not send the access token (used for the refresh call)
 }
 
-export async function request<T>(path: string, { method = 'GET', body }: RequestOptions = {}) {
+// One plain call to the API, with no retry logic.
+async function send<T>(path: string, { method = 'GET', body, skipAuth }: RequestOptions = {}) {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (accessToken && !skipAuth) headers.Authorization = `Bearer ${accessToken}`;
 
   let response: Response;
   try {
@@ -59,4 +62,42 @@ export async function request<T>(path: string, { method = 'GET', body }: Request
   }
 
   return data as T;
+}
+
+let refreshing: Promise<TokenResponse> | null = null;
+
+// Trades the refresh cookie for a new access token. The backend replaces the refresh token on
+// every use, so a second parallel refresh would fail: callers share one request instead.
+export function refreshSession() {
+  refreshing ??= send<TokenResponse>('/auth/refresh', { method: 'POST', skipAuth: true })
+    .then((tokens) => {
+      accessToken = tokens.accessToken;
+      return tokens;
+    })
+    .catch((error) => {
+      accessToken = null;
+      throw error;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+// Every API call goes through here. If the access token has expired (401), get a new one
+// and retry once. Auth endpoints are skipped: a 401 on login just means wrong credentials.
+export async function request<T>(path: string, options: RequestOptions = {}) {
+  try {
+    return await send<T>(path, options);
+  } catch (error) {
+    const expired =
+      error instanceof ApiError &&
+      error.status === 401 &&
+      accessToken !== null &&
+      !path.startsWith('/auth/');
+    if (!expired) throw error;
+
+    await refreshSession();
+    return send<T>(path, options);
+  }
 }
