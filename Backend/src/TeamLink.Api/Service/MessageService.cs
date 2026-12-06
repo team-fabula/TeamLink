@@ -63,19 +63,19 @@ public sealed class MessageService : IMessageService
             last?.Id);
     }
 
-    public async Task<IReadOnlyList<MessageResponse>> SearchAsync(Guid userId, Guid conversationId, string query, CancellationToken ct)
+    public async Task<IEnumerable<MessageResponse>> SearchAsync(Guid userId, Guid conversationId, string query, CancellationToken ct)
     {
         var participant = await RequireParticipantAsync(conversationId, userId, ct);
 
         var rows = await _repository.SearchAsync(conversationId, participant.JoinedAt, query.Trim(), MaxSearchResults, ct);
-        return rows.Select(m => new MessageResponse(m)).ToList();
+        return rows.Select(m => new MessageResponse(m));
     }
 
-    public async Task<IReadOnlyList<MessageResponse>> GetPinnedAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    public async Task<IEnumerable<MessageResponse>> GetPinnedAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
         var participant = await RequireParticipantAsync(conversationId, userId, ct);
         var rows = await _repository.GetPinnedAsync(conversationId, participant.JoinedAt, ct);
-        return rows.Select(m => new MessageResponse(m)).ToList();
+        return rows.Select(m => new MessageResponse(m));
     }
 
     public async Task<MessageResponse> EditAsync(Guid userId, Guid conversationId, Guid messageId, MessageRequest request, CancellationToken ct)
