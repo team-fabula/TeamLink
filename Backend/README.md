@@ -66,18 +66,3 @@ dotnet ef database update PreviousMigrationName --project src\TeamLink.Api\TeamL
 ## Documentation
 
 Follow official Backend documentation in the [Software Design Document](https://github.com/PatricijaBt/TeamLink/blob/main/1_Laboratory_work.pdf).
-
-## User endpoints
-
-All endpoints require JWT authentication.
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| GET | `/api/v1/user/me` | Get current user profile |
-| PATCH | `/api/v1/user/me` | Update profile |
-| GET | `/api/v1/user/{id}` | Get public user profile |
-| GET | `/api/v1/user?q=...` | Search users by name |
-
-### Generated avatars
-
-Clients generate avatars from the user `id` (e.g. using DiceBear), with initials as a fallback. Custom avatar uploads are not supported in the MVP. Ignore `avatarUrl` for now; it is reserved for future use.
