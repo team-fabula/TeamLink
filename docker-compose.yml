@@ -36,7 +36,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Enable Frontend once the application and its Dockerfile are ready
+  frontend:
+    container_name: teamlink-frontend
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+
+  proxy:
+    container_name: teamlink-proxy
+    image: nginx:alpine
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${FRONTEND_HOST_PORT:-3000}:80"
+    depends_on:
+      - api
+      - frontend
+    restart: unless-stopped
 
 volumes:
   teamlink-postgres-data:
