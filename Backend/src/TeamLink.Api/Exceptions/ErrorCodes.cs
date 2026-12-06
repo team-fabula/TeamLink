@@ -2,6 +2,7 @@ namespace TeamLink.Api.Exceptions;
 
 public static class ErrorCodes
 {
+    public const string ValidationError = "VALIDATION_ERROR";
     public const string EmailExists = "EMAIL_EXISTS";
     public const string InvalidCredentials = "INVALID_CREDENTIALS";
     public const string InvalidToken = "INVALID_TOKEN";

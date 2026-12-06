@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using TeamLink.Api.Common.Helper;
 using TeamLink.Api.Exceptions;
 
@@ -6,6 +7,7 @@ namespace TeamLink.Api.Common.Middleware;
 public sealed class ExceptionHandlingMiddleware(
     RequestDelegate next,
     ILogger<ExceptionHandlingMiddleware> logger,
+    ProblemDetailsFactory problemDetailsFactory,
     IHostEnvironment environment)
 {
     public async Task InvokeAsync(HttpContext context)
@@ -26,6 +28,7 @@ public sealed class ExceptionHandlingMiddleware(
             {
                 await ProblemDetailsHelper.WriteProblemAsync(
                     context,
+                    problemDetailsFactory,
                     apiEx.Status,
                     apiEx.Code,
                     apiEx.Message);
@@ -42,6 +45,7 @@ public sealed class ExceptionHandlingMiddleware(
 
             await ProblemDetailsHelper.WriteProblemAsync(
                 context,
+                problemDetailsFactory,
                 StatusCodes.Status500InternalServerError,
                 ErrorCodes.InternalError,
                 "An unexpected error occurred.");

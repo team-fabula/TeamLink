@@ -3,6 +3,7 @@ using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TeamLink.Api.Common.Authentication;
+using TeamLink.Api.Common.Helper;
 using TeamLink.Api.Common.Middleware;
 using TeamLink.Api.Data;
 using TeamLink.Api.Repository;
@@ -34,6 +35,10 @@ public static class Extensions
 
         services.AddProblemDetails();
         services.AddControllers()
+            .ConfigureApiBehaviorOptions(options =>
+            {
+                options.InvalidModelStateResponseFactory = ProblemDetailsHelper.CreateValidationResponse;
+            })
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
