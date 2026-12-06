@@ -13,17 +13,29 @@ export class ApiError extends Error {
   }
 }
 
+// The access token lives in memory only: it is gone on page reload and cannot be read from
+// localStorage by injected scripts. After a reload the refresh cookie gets a new one.
+let accessToken: string | null = null;
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
 }
 
 export async function request<T>(path: string, { method = 'GET', body }: RequestOptions = {}) {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       // Lets the browser send and store the HttpOnly refresh-token cookie.
       credentials: 'include',
