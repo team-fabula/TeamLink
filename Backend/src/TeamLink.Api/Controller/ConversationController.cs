@@ -51,8 +51,8 @@ public sealed class ConversationController : ControllerBase
 
     // GET api/v1/Conversation/{conversationId}/message/search?q=...
     [HttpGet("{conversationId:guid}/message/search")]
-    [ProducesResponseType(typeof(IEnumerable<MessageResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<MessageResponse>>> Search(
+    [ProducesResponseType(typeof(IEnumerable<ShortMessageResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<ShortMessageResponse>>> Search(
         Guid conversationId,
         [FromQuery, Required, StringLength(200)] string q,
         CancellationToken ct)
@@ -64,8 +64,8 @@ public sealed class ConversationController : ControllerBase
 
     // GET api/v1/Conversation/{conversationId}/message/pinned
     [HttpGet("{conversationId:guid}/message/pinned")]
-    [ProducesResponseType(typeof(IEnumerable<MessageResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<MessageResponse>>> GetPinned(
+    [ProducesResponseType(typeof(IEnumerable<ShortMessageResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<ShortMessageResponse>>> GetPinned(
         Guid conversationId, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();

@@ -109,25 +109,30 @@ public sealed class MessageRepository : IMessageRepository
         var escaped = query.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
         var pattern = $"%{escaped}%";
 
-        return WithDetails(_db.Messages.AsNoTracking())
+        return _db.Messages
+            .AsNoTracking()
             .Where(m => m.ConversationId == conversationId
                         && m.CreatedAt >= visibleFrom
                         && !m.IsDeleted
                         && m.Content != null
                         && EF.Functions.ILike(m.Content, pattern, "\\"))
+            .Include(m => m.PinnedMessage)
             .OrderByDescending(m => m.CreatedAt)
             .ThenByDescending(m => m.Id)
             .Take(take)
             .ToListAsync(ct);
     }
 
-    public Task<List<Message>> GetPinnedAsync(Guid conversationId, DateTime visibleFrom, CancellationToken ct)
+    public Task<List<PinnedMessage>> GetPinnedAsync(Guid conversationId, DateTime visibleFrom, CancellationToken ct)
     {
-        return WithDetails(_db.Messages.AsNoTracking())
-            .Where(m => m.ConversationId == conversationId
-                        && m.CreatedAt >= visibleFrom
-                        && m.PinnedMessage != null)
-            .OrderByDescending(m => m.PinnedMessage!.PinnedAt)
+        return _db.PinnedMessages
+            .AsNoTracking()
+            .Where(p => p.ConversationId == conversationId
+                        && p.Message.ConversationId == conversationId
+                        && p.Message.CreatedAt >= visibleFrom
+                        && !p.Message.IsDeleted)
+            .Include(p => p.Message)
+            .OrderByDescending(p => p.PinnedAt)
             .ToListAsync(ct);
     }
 
