@@ -39,6 +39,22 @@ public static class Extensions
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
             });
 
+        var allowedOrigins = configuration
+            .GetSection("Cors:AllowedOrigins")
+            .Get<string[]>() ?? Array.Empty<string>();
+
+        services.AddCors(options =>
+        {
+            options.AddPolicy("FrontendDevelopment", policy =>
+            {
+                policy
+                    .WithOrigins(allowedOrigins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials();
+            });
+        });
+
         services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -90,6 +106,8 @@ public static class Extensions
     public static WebApplication UseCommonMiddleware(this WebApplication app)
     {
         app.UseMiddleware<ExceptionHandlingMiddleware>();
+        if (app.Environment.IsDevelopment())
+            app.UseCors("FrontendDevelopment");
         app.UseHttpsRedirection();
         app.UseAuthentication();
         app.UseMiddleware<RequestLoggingScopeMiddleware>();
