@@ -8,11 +8,12 @@ Expo (React Native) + TypeScript + Expo Router. Web is the first target, iOS / A
 - npm (the repo uses `package-lock.json`)
 
 ## Run
+
 From .\Frontend\
 
 ```bash
 cd Frontend
-cp .env.example .env.local   
+cp .env.example .env.local
 npm install
 npm run web                  # browser (FOR NOW ONLY THIS IS NEEDED)
 npm start                    # Expo dev menu (press w for web, a for Android, i for iOS)
