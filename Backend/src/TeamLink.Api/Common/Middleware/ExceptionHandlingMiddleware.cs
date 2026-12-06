@@ -30,6 +30,12 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 return;
             }
 
+            logger.LogError(
+                exception,
+                "Request {TraceId} failed with {ExceptionType}.",
+                context.TraceIdentifier,
+                exception.GetType().Name);
+
             await ProblemDetailsHelper.WriteProblemAsync(
                 context,
                 StatusCodes.Status500InternalServerError,
