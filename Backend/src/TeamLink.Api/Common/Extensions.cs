@@ -7,8 +7,6 @@ using TeamLink.Api.Common.Middleware;
 using TeamLink.Api.Data;
 using TeamLink.Api.Repository;
 using TeamLink.Api.Service;
-using TeamLink.Api.Settings;
-using TeamLink.Api.Storage;
 
 namespace TeamLink.Api.Common;
 
@@ -16,6 +14,11 @@ public static class Extensions
 {
     public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<RouteOptions>(options =>
+        {
+            options.LowercaseUrls = true;
+        });
+
         services.AddProblemDetails();
         services.AddControllers()
             .AddJsonOptions(options =>
@@ -50,11 +53,6 @@ public static class Extensions
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserService, UserService>();
-        services.AddOptions<AvatarStorageSettings>()
-            .Bind(configuration.GetSection("AvatarStorage"))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-        services.AddSingleton<IAvatarStorage, LocalAvatarStorage>();
 
         var connectionString = configuration.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connectionString))

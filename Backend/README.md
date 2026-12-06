@@ -73,15 +73,11 @@ All endpoints require JWT authentication.
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| GET | `/api/v1/users/me` | Get current user profile |
-| PATCH | `/api/v1/users/me` | Update profile |
-| PUT | `/api/v1/users/me/avatar` | Upload or replace avatar |
-| GET | `/api/v1/users/{id}` | Get public user profile |
-| GET | `/api/v1/users?q=...` | Search users by name |
-| GET | `/api/v1/users/{id}/avatar/{fileName}` | Get user avatar |
+| GET | `/api/v1/user/me` | Get current user profile |
+| PATCH | `/api/v1/user/me` | Update profile |
+| GET | `/api/v1/user/{id}` | Get public user profile |
+| GET | `/api/v1/user?q=...` | Search users by name |
 
-### Avatar storage
+### Generated avatars
 
-Avatars are uploaded using `multipart/form-data` with the `file` field. Supported formats are PNG and JPEG, up to 5 MiB.
-
-Files are stored locally in `uploads/avatars` by default. The storage path can be configured using `AvatarStorage__Path`. Docker Compose uses a persistent volume for avatar storage.
+Clients generate avatars from the user `id` (e.g. using DiceBear), with initials as a fallback. Custom avatar uploads are not supported in the MVP. Ignore `avatarUrl` for now; it is reserved for future use.
