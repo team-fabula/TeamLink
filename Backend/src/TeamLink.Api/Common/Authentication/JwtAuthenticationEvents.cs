@@ -5,7 +5,7 @@ using TeamLink.Api.Service;
 
 namespace TeamLink.Api.Common.Authentication;
 
-public sealed class JwtAuthenticationEvents(IAuthService auth) : JwtBearerEvents
+public sealed class JwtAuthenticationEvents(IAuthService auth, IConfiguration configuration) : JwtBearerEvents
 {
     /*
         iss - Issuer
@@ -16,6 +16,19 @@ public sealed class JwtAuthenticationEvents(IAuthService auth) : JwtBearerEvents
         jti - JWT ID
         sid - SessionId
     */
+
+    public override Task MessageReceived(MessageReceivedContext context)
+    {
+        var hubPath = configuration["SignalR:Path"];
+        if (!string.IsNullOrWhiteSpace(hubPath)
+            && context.Request.Path.StartsWithSegments(hubPath)
+            && context.Request.Query.TryGetValue("access_token", out var accessToken))
+        {
+            context.Token = accessToken;
+        }
+
+        return base.MessageReceived(context);
+    }
 
     public override async Task TokenValidated(TokenValidatedContext context)
     {

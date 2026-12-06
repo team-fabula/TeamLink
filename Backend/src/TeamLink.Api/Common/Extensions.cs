@@ -16,6 +16,11 @@ public static class Extensions
 {
     public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<RouteOptions>(options =>
+        {
+            options.LowercaseUrls = true;
+        });
+
         services.AddProblemDetails();
         services.AddControllers()
             .AddJsonOptions(options =>
