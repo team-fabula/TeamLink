@@ -8,6 +8,7 @@ export class ApiError extends Error {
     public code: string, // backend code such as INVALID_CREDENTIALS, or a client-side one
     message: string,
     public fieldErrors: Record<string, string[]> = {}, // per-field messages from validation errors
+    public traceId?: string, // server-side id of the request, handy when reporting a problem
   ) {
     super(message);
     this.name = 'ApiError';
@@ -52,12 +53,14 @@ async function send<T>(path: string, { method = 'GET', body, skipAuth }: Request
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    // Errors use ProblemDetails: { status, title, detail, code }. Validation errors add { errors }.
+    // Errors use ProblemDetails: { status, title, detail, code, traceId }. Validation errors come
+    // from ASP.NET itself: they have { errors } but no code.
     throw new ApiError(
       response.status,
-      data?.code ?? 'UNKNOWN_ERROR',
+      data?.code ?? (data?.errors ? 'VALIDATION_ERROR' : 'UNKNOWN_ERROR'),
       data?.detail ?? data?.title ?? 'Something went wrong.',
       data?.errors ?? {},
+      data?.traceId,
     );
   }
 
