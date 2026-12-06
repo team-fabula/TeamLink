@@ -47,7 +47,7 @@ services:
     container_name: teamlink-proxy
     image: nginx:alpine
     volumes:
-      - ./proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./Proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "${FRONTEND_HOST_PORT:-3000}:80"
     depends_on:
