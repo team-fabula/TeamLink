@@ -69,8 +69,8 @@ public sealed class UserController : ControllerBase
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<PublicUserResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<PublicUserResponse>>> Search(
+    [ProducesResponseType(typeof(IEnumerable<PublicUserResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<PublicUserResponse>>> Search(
         [FromQuery, Required, StringLength(200)] string q, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();

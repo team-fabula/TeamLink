@@ -44,10 +44,10 @@ public sealed class UserService : IUserService
         return new PublicUserResponse(user);
     }
 
-    public async Task<IReadOnlyList<PublicUserResponse>> SearchAsync(Guid userId, string query, CancellationToken ct)
+    public async Task<IEnumerable<PublicUserResponse>> SearchAsync(Guid userId, string query, CancellationToken ct)
     {
         var users = await _repository.SearchAsync(userId, query.Trim(), MaxSearchResults, ct);
-        return users.Select(u => new PublicUserResponse(u)).ToList();
+        return users.Select(u => new PublicUserResponse(u));
     }
 
     public async Task<UserProfileResponse> UploadAvatarAsync(Guid userId, UploadAvatarRequest request, CancellationToken ct)
