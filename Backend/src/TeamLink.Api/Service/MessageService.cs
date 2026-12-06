@@ -80,18 +80,20 @@ public sealed class MessageService : IMessageService
 
     public async Task<MessageResponse> EditAsync(Guid userId, Guid conversationId, Guid messageId, MessageRequest request, CancellationToken ct)
     {
-        await using var transaction = await _repository.BeginTransactionAsync(ct);
-        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
+        var message = await _repository.GetVisibleMessageAsync(userId, conversationId, messageId, ct) ?? throw MessageNotFound();
 
         if (message.SenderId != userId)
             throw ApiException.Forbidden(ErrorCodes.Forbidden, "Only the sender can edit this message.");
         if (message.IsDeleted)
-            throw ApiException.BadRequest(ErrorCodes.MessageDeleted, "Deleted messages cannot be edited.");
+            throw MessageDeleted();
 
-        message.Content = request.Content.Trim();
-        message.EditedAt = DateTime.UtcNow;
-        await _repository.SaveAsync(ct);
-        await transaction.CommitAsync(ct);
+        var content = request.Content.Trim();
+        var editedAt = DateTime.UtcNow;
+        if (await _repository.TryEditMessageAsync(message.Id, content, editedAt, ct) == 0)
+            throw MessageDeleted();
+
+        message.Content = content;
+        message.EditedAt = editedAt;
 
         // TODO(events): publish MessageEdited.
         return new MessageResponse(message);
@@ -100,16 +102,21 @@ public sealed class MessageService : IMessageService
     public async Task DeleteAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
         await using var transaction = await _repository.BeginTransactionAsync(ct);
-        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
+        var message = await _repository.GetVisibleMessageAsync(userId, conversationId, messageId, ct) ?? throw MessageNotFound();
 
         if (message.SenderId != userId)
             throw ApiException.Forbidden(ErrorCodes.Forbidden, "Only the sender can delete this message.");
-        if (message.IsDeleted)
+        
+        if (message.IsDeleted) {
+            await transaction.CommitAsync(ct);
             return;
+        }
 
-        message.IsDeleted = true;
-        message.DeletedAt = DateTime.UtcNow;
-        message.Content = null;
+        if (await _repository.TryDeleteMessageAsync(message.Id, DateTime.UtcNow, ct) == 0)
+        {
+            await transaction.CommitAsync(ct);
+            return;
+        }
 
         if (message.PinnedMessage is not null)
             _repository.RemovePin(message.PinnedMessage);
@@ -125,8 +132,11 @@ public sealed class MessageService : IMessageService
     public async Task<MessageResponse> SetReactionAsync(Guid userId, Guid conversationId, Guid messageId, ReactionType reactionType, CancellationToken ct)
     {
         await using var transaction = await _repository.BeginTransactionAsync(ct);
-        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
-        EnsureNotDeleted(message);
+        var message = await _repository.GetVisibleMessageAsync(userId, conversationId, messageId, ct) ?? throw MessageNotFound();
+        if (message.IsDeleted)
+            throw MessageDeleted();
+        if (await _repository.TryUpdateIfNotDeletedAsync(message.Id, ct) == 0)
+            throw MessageDeleted();
 
         var existing = message.Reactions.FirstOrDefault(r => r.UserId == userId);
         if (existing is null)
@@ -144,7 +154,14 @@ public sealed class MessageService : IMessageService
             existing.ReactionType = reactionType;
         }
 
-        await SaveHandlingRaceAsync(ct);
+        try
+        {
+            await _repository.SaveAsync(ct);
+        }
+        catch (DuplicateEntityException)
+        {
+            throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The message was changed by another request. Please try again.");
+        }
         await transaction.CommitAsync(ct);
 
         // TODO(events): publish ReactionChanged.
@@ -153,15 +170,13 @@ public sealed class MessageService : IMessageService
 
     public async Task<MessageResponse> RemoveReactionAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        await using var transaction = await _repository.BeginTransactionAsync(ct);
-        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
+        var message = await _repository.GetVisibleMessageAsync(userId, conversationId, messageId, ct) ?? throw MessageNotFound();
 
         var existing = message.Reactions.FirstOrDefault(r => r.UserId == userId);
         if (existing is not null)
         {
             _repository.RemoveReaction(existing);
             await _repository.SaveAsync(ct);
-            await transaction.CommitAsync(ct);
             // TODO(events): publish ReactionChanged.
         }
 
@@ -171,8 +186,11 @@ public sealed class MessageService : IMessageService
     public async Task<MessageResponse> PinAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
         await using var transaction = await _repository.BeginTransactionAsync(ct);
-        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
-        EnsureNotDeleted(message);
+        var message = await _repository.GetVisibleMessageAsync(userId, conversationId, messageId, ct) ?? throw MessageNotFound();
+        if (message.IsDeleted)
+            throw MessageDeleted();
+        if (await _repository.TryUpdateIfNotDeletedAsync(message.Id, ct) == 0)
+            throw MessageDeleted();
 
         if (message.PinnedMessage is null)
         {
@@ -187,7 +205,14 @@ public sealed class MessageService : IMessageService
             _repository.AddPin(pin);
             message.PinnedMessage = pin;
 
-            await SaveHandlingRaceAsync(ct);
+            try
+            {
+                await _repository.SaveAsync(ct);
+            }
+            catch (DuplicateEntityException)
+            {
+                throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The message was changed by another request. Please try again.");
+            }
             await transaction.CommitAsync(ct);
             // TODO(events): publish PinChanged.
         }
@@ -197,14 +222,12 @@ public sealed class MessageService : IMessageService
 
     public async Task<MessageResponse> UnpinAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        await using var transaction = await _repository.BeginTransactionAsync(ct);
-        var message = await LoadVisibleMessageAsync(userId, conversationId, messageId, ct);
+        var message = await _repository.GetVisibleMessageAsync(userId, conversationId, messageId, ct) ?? throw MessageNotFound();
 
         if (message.PinnedMessage is not null)
         {
             _repository.RemovePin(message.PinnedMessage);
             await _repository.SaveAsync(ct);
-            await transaction.CommitAsync(ct);
             // TODO(events): publish PinChanged.
         }
 
@@ -218,39 +241,8 @@ public sealed class MessageService : IMessageService
         var participant = await _repository.GetActiveParticipantAsync(conversationId, userId, ct);
         return participant ?? throw ApiException.Forbidden(ErrorCodes.Forbidden, "You are not a participant of this conversation.");
     }
-
-
-    private async Task<Message> LoadVisibleMessageAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
-    {
-        var message = await _repository.GetMessageForUpdateAsync(messageId, ct) ?? throw MessageNotFound();
-
-        if (message.ConversationId != conversationId)
-            throw MessageNotFound();
-
-        var participant = await _repository.GetActiveParticipantAsync(message.ConversationId, userId, ct);
-        if (participant is null || message.CreatedAt < participant.JoinedAt)
-            throw MessageNotFound();
-
-        return message;
-    }
-
-    private async Task SaveHandlingRaceAsync(CancellationToken ct)
-    {
-        try
-        {
-            await _repository.SaveAsync(ct);
-        }
-        catch (DuplicateEntityException)
-        {
-            throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The message was changed by another request. Please try again.");
-        }
-    }
-
-    private static void EnsureNotDeleted(Message message)
-    {
-        if (message.IsDeleted)
-            throw ApiException.BadRequest(ErrorCodes.MessageDeleted, "This message was deleted.");
-    }
+    private static ApiException MessageDeleted() =>
+        ApiException.BadRequest(ErrorCodes.MessageDeleted, "This message was deleted.");
 
     private static ApiException MessageNotFound() =>
         ApiException.NotFound(ErrorCodes.MessageNotFound, "Message not found.");

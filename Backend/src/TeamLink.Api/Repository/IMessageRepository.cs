@@ -11,8 +11,10 @@ public interface IMessageRepository
     Task<ConversationParticipant?> GetActiveParticipantAsync(Guid conversationId, Guid userId, CancellationToken ct);
     Task<Conversation?> GetConversationAsync(Guid conversationId, CancellationToken ct);
 
-    Task<Message?> GetMessageAsync(Guid messageId, CancellationToken ct);
-    Task<Message?> GetMessageForUpdateAsync(Guid messageId, CancellationToken ct);
+    Task<Message?> GetVisibleMessageAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct);
+    Task<int> TryUpdateIfNotDeletedAsync(Guid messageId, CancellationToken ct);
+    Task<int> TryEditMessageAsync(Guid messageId, string content, DateTime editedAt, CancellationToken ct);
+    Task<int> TryDeleteMessageAsync(Guid messageId, DateTime deletedAt, CancellationToken ct);
 
     Task<List<Message>> GetHistoryAsync(Guid conversationId, DateTime visibleFrom, DateTime? before, Guid? beforeId, int take, CancellationToken ct);
     Task<List<Message>> SearchAsync(Guid conversationId, DateTime visibleFrom, string query, int take, CancellationToken ct);

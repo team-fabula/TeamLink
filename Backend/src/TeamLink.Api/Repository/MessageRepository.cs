@@ -30,14 +30,16 @@ public sealed class MessageRepository : IMessageRepository
         return _db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId, ct);
     }
 
-    public Task<Message?> GetMessageAsync(Guid messageId, CancellationToken ct)
+    public Task<Message?> GetVisibleMessageAsync(Guid userId, Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        return _db.Messages
-            .Include(m => m.Reactions)
-            .Include(m => m.Attachments)
-            .Include(m => m.PinnedMessage)
-            .AsSplitQuery()
-            .SingleOrDefaultAsync(m => m.Id == messageId, ct);
+        return WithDetails(_db.Messages)
+            .Where(m => m.Id == messageId
+                        && m.ConversationId == conversationId
+                        && _db.ConversationParticipants.Any(p => p.ConversationId == m.ConversationId
+                                                                 && p.UserId == userId
+                                                                 && p.LeftAt == null
+                                                                 && m.CreatedAt >= p.JoinedAt))
+            .SingleOrDefaultAsync(ct);
     }
 
     public Task<int> UpdateLastMessageAtAsync(Guid conversationId, DateTime at, CancellationToken ct)
@@ -47,15 +49,31 @@ public sealed class MessageRepository : IMessageRepository
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastMessageAt, at), ct);
     }
 
-    public Task<Message?> GetMessageForUpdateAsync(Guid messageId, CancellationToken ct)
+    public Task<int> TryUpdateIfNotDeletedAsync(Guid messageId, CancellationToken ct)
+    {
+        // Keep the row update lock for the transaction after confirming the message is active.
+        return _db.Messages
+            .Where(m => m.Id == messageId && !m.IsDeleted)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsDeleted, false), ct);
+    }
+
+    public Task<int> TryEditMessageAsync(Guid messageId, string content, DateTime editedAt, CancellationToken ct)
     {
         return _db.Messages
-            .FromSqlInterpolated($"""SELECT * FROM "Messages" WHERE "Id" = {messageId} FOR UPDATE""")
-            .Include(m => m.Reactions)
-            .Include(m => m.Attachments)
-            .Include(m => m.PinnedMessage)
-            .AsSplitQuery()
-            .SingleOrDefaultAsync(ct);
+            .Where(m => m.Id == messageId && !m.IsDeleted)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(m => m.Content, content)
+                .SetProperty(m => m.EditedAt, editedAt), ct);
+    }
+
+    public Task<int> TryDeleteMessageAsync(Guid messageId, DateTime deletedAt, CancellationToken ct)
+    {
+        return _db.Messages
+            .Where(m => m.Id == messageId && !m.IsDeleted)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(m => m.IsDeleted, true)
+                .SetProperty(m => m.DeletedAt, deletedAt)
+                .SetProperty(m => m.Content, (string?)null), ct);
     }
 
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct)
