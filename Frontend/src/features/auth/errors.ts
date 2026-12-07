@@ -7,7 +7,7 @@ export interface FormErrors {
   form?: string; // shown once for the whole form
 }
 
-// Our own wording, picked by the backend's code, so a change in server text cannot change the UI.
+//  wording, picked from the backend's code, so a change in server text cannot change the UI.
 const MESSAGES: Record<string, string> = {
   INVALID_CREDENTIALS: 'Email or password is incorrect.',
   NETWORK_ERROR: 'Cannot reach the server. Check your connection and try again.',
