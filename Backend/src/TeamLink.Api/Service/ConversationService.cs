@@ -3,8 +3,8 @@ using TeamLink.Api.EventBus.Events.Conversations;
 using TeamLink.Api.Exceptions;
 using TeamLink.Api.Model;
 using TeamLink.Api.Repository;
-using TeamLink.Api.Repository.ReadModel;
 using TeamLink.Api.Schema.Enum;
+using TeamLink.Api.Schema.Internal;
 using TeamLink.Api.Schema.Request;
 using TeamLink.Api.Schema.Response;
 
@@ -30,13 +30,18 @@ public sealed class ConversationService : IConversationService
         var privateUserIds = conversations
             .Where(c => c.PrivateUserId.HasValue)
             .Select(c => c.PrivateUserId!.Value)
-            .Distinct().ToArray();
+            .Distinct()
+            .ToArray();
         var users = privateUserIds.Length == 0
             ? Array.Empty<User>()
             : await _userService.GetUsersAsync(privateUserIds, ct);
         var usersById = users.ToDictionary(u => u.Id);
-        return conversations.Select(c => MapResponse(c,
-            c.PrivateUserId.HasValue ? usersById.GetValueOrDefault(c.PrivateUserId.Value) : null)).ToList();
+        return conversations.Select(
+            c => MapExistingConversationResponse(
+                c,
+                c.PrivateUserId.HasValue ? usersById.GetValueOrDefault(c.PrivateUserId.Value) : null
+            )
+        ).ToList();
     }
 
     public async Task<(ConversationResponse Conversation, bool Created)> CreatePrivateAsync(
@@ -54,8 +59,9 @@ public sealed class ConversationService : IConversationService
         {
             var existing = await _repository.GetAsync(userId, existingId.Value, ct)
                 ?? throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "Conversation changed. Please try again.");
+
             await transaction.CommitAsync(ct);
-            return (MapResponse(existing, otherUser), false);
+            return (MapExistingConversationResponse(existing, otherUser), false);
         }
 
         Guid[] participantIds = [userId, request.UserId];
@@ -65,7 +71,7 @@ public sealed class ConversationService : IConversationService
         await transaction.CommitAsync(ct);
 
         await PublishCreatedAsync(userId, conversation, participantIds);
-        return (CreatedResponse(conversation, userId, otherUser), true);
+        return (CreatedConversationResponse(conversation, userId, otherUser), true);
     }
 
     public async Task<ConversationResponse> CreateGroupAsync(Guid userId, CreateGroupConversationRequest request, CancellationToken ct)
@@ -84,7 +90,7 @@ public sealed class ConversationService : IConversationService
         await _repository.SaveAsync(ct);
 
         await PublishCreatedAsync(userId, conversation, participantIds);
-        return CreatedResponse(conversation, userId);
+        return CreatedConversationResponse(conversation, userId);
     }
 
     private static Conversation CreateConversation(Guid userId, ConversationType type, string? name, Guid[] participantIds)
@@ -115,25 +121,38 @@ public sealed class ConversationService : IConversationService
         return conversation;
     }
 
-    private static ConversationResponse MapResponse(ConversationReadModel conversation, User? otherUser = null)
+    private static ConversationResponse MapExistingConversationResponse(ConversationPreviewInternal conversation, User? otherUser = null)
     {
         var message = conversation.LastMessage;
         var preview = message is null ? null : new ConversationMessagePreviewResponse(
             message.IsDeleted ? DeletedMessagePlaceholder : message.Content,
             message.IsDeleted, message.CreatedAt);
 
-        return new ConversationResponse(conversation.Id, conversation.Type,
+        return new ConversationResponse(
+            conversation.Id,
+            conversation.Type,
             otherUser is null ? conversation.Name : $"{otherUser.FirstName} {otherUser.LastName}",
             otherUser is null ? conversation.AvatarUrl : otherUser.AvatarUrl,
-            conversation.CreatedById, conversation.CreatedAt, conversation.LastMessageAt,
-            conversation.Role, preview, conversation.UnreadCount);
+            conversation.CreatedById,
+            conversation.CreatedAt,
+            conversation.LastMessageAt,
+            conversation.Role,
+            preview,
+            conversation.UnreadCount
+        );
     }
 
-    private static ConversationResponse CreatedResponse(Conversation conversation, Guid userId, User? otherUser = null) =>
-        MapResponse(new ConversationReadModel(conversation.Id, conversation.Type, conversation.Name,
-            conversation.AvatarUrl, conversation.CreatedById, conversation.CreatedAt, conversation.LastMessageAt,
-            conversation.Participants.Single(p => p.UserId == userId).Role,
-            otherUser?.Id, null, 0), otherUser);
+    private static ConversationResponse CreatedConversationResponse(Conversation conversation, Guid userId, User? otherUser = null) =>
+        new(
+            conversation.Id,
+            conversation.Type,
+            otherUser is null ? conversation.Name : $"{otherUser.FirstName} {otherUser.LastName}",
+            otherUser is null ? conversation.AvatarUrl : otherUser.AvatarUrl,
+            conversation.CreatedById,
+            conversation.CreatedAt,
+            conversation.LastMessageAt,
+            conversation.Participants.Single(p => p.UserId == userId).Role, null, 0
+        );
 
     private ValueTask PublishCreatedAsync(Guid userId, Conversation conversation, Guid[] participantIds) =>
         _eventBus.PublishAsync(new ConversationCreatedEvent(

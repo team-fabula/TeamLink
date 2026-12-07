@@ -1,8 +1,8 @@
 using TeamLink.Api.Schema.Enum;
 
-namespace TeamLink.Api.Repository.ReadModel;
+namespace TeamLink.Api.Schema.Internal;
 
-public sealed record ConversationReadModel(
+public sealed record ConversationPreviewInternal(
     Guid Id,
     ConversationType Type,
     string? Name,
@@ -12,12 +12,6 @@ public sealed record ConversationReadModel(
     DateTime? LastMessageAt,
     ConversationParticipantRole Role,
     Guid? PrivateUserId,
-    ConversationMessagePreviewReadModel? LastMessage,
+    ConversationMessagePreviewInternal? LastMessage,
     int UnreadCount
-);
-
-public sealed record ConversationMessagePreviewReadModel(
-    string? Content,
-    bool IsDeleted,
-    DateTime CreatedAt
 );
