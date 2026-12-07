@@ -1,11 +1,15 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using TeamLink.Api.Common.Helper;
 using TeamLink.Api.Exceptions;
 using TeamLink.Api.Service;
 
 namespace TeamLink.Api.Common.Authentication;
 
-public sealed class JwtAuthenticationEvents(IAuthService auth, IConfiguration configuration) : JwtBearerEvents
+public sealed class JwtAuthenticationEvents(
+    IAuthService auth,
+    IConfiguration configuration,
+    ProblemDetailsFactory problemDetailsFactory) : JwtBearerEvents
 {
     /*
         iss - Issuer
@@ -51,6 +55,7 @@ public sealed class JwtAuthenticationEvents(IAuthService auth, IConfiguration co
 
         await ProblemDetailsHelper.WriteProblemAsync(
             context.HttpContext,
+            problemDetailsFactory,
             StatusCodes.Status401Unauthorized,
             ErrorCodes.Unauthorized,
             "Authentication required.");
@@ -60,6 +65,7 @@ public sealed class JwtAuthenticationEvents(IAuthService auth, IConfiguration co
     {
         await ProblemDetailsHelper.WriteProblemAsync(
             context.HttpContext,
+            problemDetailsFactory,
             StatusCodes.Status403Forbidden,
             ErrorCodes.Forbidden,
             "Access denied.");

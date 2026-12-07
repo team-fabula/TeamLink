@@ -3,6 +3,7 @@ using Asp.Versioning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TeamLink.Api.Common.Authentication;
+using TeamLink.Api.Common.Helper;
 using TeamLink.Api.Common.Middleware;
 using TeamLink.Api.Data;
 using TeamLink.Api.Repository;
@@ -12,6 +13,19 @@ namespace TeamLink.Api.Common;
 
 public static class Extensions
 {
+    public static ILoggingBuilder AddApplicationLogging(this ILoggingBuilder logging, IHostEnvironment environment)
+    {
+        logging.ClearProviders();
+        logging.AddConsole();
+        logging.Configure(options =>
+            options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId | ActivityTrackingOptions.SpanId);
+
+        if (environment.IsDevelopment())
+            logging.AddDebug();
+
+        return logging;
+    }
+
     public static IServiceCollection AddCommonServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<RouteOptions>(options =>
@@ -21,10 +35,30 @@ public static class Extensions
 
         services.AddProblemDetails();
         services.AddControllers()
+            .ConfigureApiBehaviorOptions(options =>
+            {
+                options.InvalidModelStateResponseFactory = ProblemDetailsHelper.CreateValidationResponse;
+            })
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
             });
+
+        var allowedOrigins = configuration
+            .GetSection("Cors:AllowedOrigins")
+            .Get<string[]>() ?? Array.Empty<string>();
+
+        services.AddCors(options =>
+        {
+            options.AddPolicy("FrontendDevelopment", policy =>
+            {
+                policy
+                    .WithOrigins(allowedOrigins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials();
+            });
+        });
 
         services.ConfigureHttpJsonOptions(options =>
         {
@@ -77,8 +111,11 @@ public static class Extensions
     public static WebApplication UseCommonMiddleware(this WebApplication app)
     {
         app.UseMiddleware<ExceptionHandlingMiddleware>();
+        if (app.Environment.IsDevelopment())
+            app.UseCors("FrontendDevelopment");
         app.UseHttpsRedirection();
         app.UseAuthentication();
+        app.UseMiddleware<RequestLoggingScopeMiddleware>();
         app.UseAuthorization();
         app.MapControllers();
 
