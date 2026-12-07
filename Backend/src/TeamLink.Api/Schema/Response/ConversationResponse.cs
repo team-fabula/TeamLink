@@ -11,8 +11,6 @@ public sealed record ConversationResponse(
     DateTime CreatedAt,
     DateTime? LastMessageAt,
     ConversationParticipantRole Role,
-    Guid? PrivateUserId,
     ConversationMessagePreviewResponse? LastMessage,
-    int UnreadCount,
-    PublicUserResponse? PrivateUser = null
+    int UnreadCount
 );
