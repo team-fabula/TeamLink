@@ -9,9 +9,11 @@ Expo (React Native) + TypeScript + Expo Router. Web is the first target, iOS / A
 
 ## Run
 
+From .\Frontend\
+
 ```bash
 cd Frontend
-cp .env.example .env.local   
+cp .env.example .env.local
 npm install
 npm run web                  # browser (FOR NOW ONLY THIS IS NEEDED)
 npm start                    # Expo dev menu (press w for web, a for Android, i for iOS)
@@ -59,7 +61,7 @@ Keep screens thin: put logic and components in `src/features/` and `src/componen
 Docs: https://docs.expo.dev/router/introduction/
 This site holds all Expo docs.
 
-## Conventions (just look out for this in PR's if yall telling Claude what to do)
+## Conventions
 
 - TypeScript strict mode, including `noUncheckedIndexedAccess`. Avoid `any`.
 - Only `EXPO_PUBLIC_*` variables reach the app, and they are visible to users. Never put secrets in them.
