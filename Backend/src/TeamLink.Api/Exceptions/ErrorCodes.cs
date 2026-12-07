@@ -13,4 +13,5 @@ public static class ErrorCodes
     public const string MessageDeleted = "MESSAGE_DELETED";
     public const string ValidationFailed = "VALIDATION_FAILED";
     public const string ConcurrentUpdate = "CONCURRENT_UPDATE";
+    public const string ConversationNotFound = "CONVERSATION_NOT_FOUND";
 }
