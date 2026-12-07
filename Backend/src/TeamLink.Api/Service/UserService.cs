@@ -39,10 +39,9 @@ public sealed class UserService : IUserService
         return new PublicUserResponse(user);
     }
 
-    public async Task<IReadOnlyList<PublicUserResponse>> GetUsersAsync(Guid[] userIds, CancellationToken ct)
+    public async Task<IReadOnlyList<User>> GetUsersAsync(Guid[] userIds, CancellationToken ct)
     {
-        var users = await _repository.GetUsersAsync(userIds, ct);
-        return users.Select(u => new PublicUserResponse(u)).ToList();
+        return await _repository.GetUsersAsync(userIds, ct);
     }
 
     public async Task<IEnumerable<PublicUserResponse>> SearchAsync(Guid userId, string query, CancellationToken ct)
@@ -51,7 +50,7 @@ public sealed class UserService : IUserService
         return users.Select(u => new PublicUserResponse(u));
     }
 
-    private async Task<User> RequireUserAsync(Guid userId, CancellationToken ct)
+    public async Task<User> RequireUserAsync(Guid userId, CancellationToken ct)
     {
         return await _repository.GetUserAsync(userId, ct) ?? throw UserNotFound();
     }
