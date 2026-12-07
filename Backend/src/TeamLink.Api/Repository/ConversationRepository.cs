@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using TeamLink.Api.Data;
 using TeamLink.Api.Model;
 using TeamLink.Api.Schema.Enum;
-using TeamLink.Api.Schema.Response;
+using TeamLink.Api.Repository.ReadModel;
 
 namespace TeamLink.Api.Repository;
 
@@ -16,12 +16,12 @@ public sealed class ConversationRepository : IConversationRepository
         _db = db;
     }
 
-    public Task<List<ConversationResponse>> GetListAsync(Guid userId, CancellationToken ct)
+    public Task<List<ConversationReadModel>> GetListAsync(Guid userId, CancellationToken ct)
     {
         return ChatList(userId).ToListAsync(ct);
     }
 
-    public Task<ConversationResponse?> GetAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    public Task<ConversationReadModel?> GetAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
         return ChatList(userId, conversationId).SingleOrDefaultAsync(ct);
     }
@@ -56,16 +56,18 @@ public sealed class ConversationRepository : IConversationRepository
 
     public Task<int> SaveAsync(CancellationToken ct) => _db.SaveChangesAsync(ct);
 
-    private IQueryable<ConversationResponse> ChatList(Guid userId, Guid? conversationId = null)
+    private IQueryable<ConversationReadModel> ChatList(Guid userId, Guid? conversationId = null)
     {
         // The chat list may read message tables directly.
         return _db.ConversationParticipants
             .AsNoTracking()
+            // Include only active memberships belonging to the current user.
             .Where(p => p.UserId == userId && p.LeftAt == null
                         && (conversationId == null || p.ConversationId == conversationId))
+            // Empty conversations are ordered by creation time.
             .OrderByDescending(p => p.Conversation.LastMessageAt ?? p.Conversation.CreatedAt)
             .ThenByDescending(p => p.ConversationId)
-            .Select(p => new ConversationResponse(
+            .Select(p => new ConversationReadModel(
                 p.ConversationId,
                 p.Conversation.Type,
                 p.Conversation.Name,
@@ -74,28 +76,29 @@ public sealed class ConversationRepository : IConversationRepository
                 p.Conversation.CreatedAt,
                 p.Conversation.LastMessageAt,
                 p.Role,
+                // Find the other active participant for private chats.
                 p.Conversation.Type == ConversationType.PRIVATE
                     ? p.Conversation.Participants
                         .Where(other => other.UserId != userId && other.LeftAt == null)
                         .Select(other => (Guid?)other.UserId)
                         .FirstOrDefault()
                     : null,
+                // Preview only messages within the member's history access.
                 p.Conversation.Messages
                     .Where(m => m.CreatedAt >= p.JoinedAt)
                     .OrderByDescending(m => m.CreatedAt)
                     .ThenByDescending(m => m.Id)
-                    .Select(m => new ConversationMessagePreviewResponse(
-                        m.Id, m.SenderId, m.Type,
-                        m.IsDeleted ? "This message was deleted" : m.Content,
+                    .Select(m => new ConversationMessagePreviewReadModel(
+                        m.Content,
                         m.IsDeleted, m.CreatedAt))
                     .FirstOrDefault(),
+                // Count incoming, non-deleted messages after the last read position.
                 p.Conversation.Messages.Count(m => m.CreatedAt >= p.JoinedAt
                     && m.SenderId != userId && !m.IsDeleted
                     && (p.LastReadMessage != null
                         ? m.CreatedAt > p.LastReadMessage.CreatedAt
                           || (m.CreatedAt == p.LastReadMessage.CreatedAt
                               && m.Id.CompareTo(p.LastReadMessage.Id) > 0)
-                        : p.LastReadAt == null || m.CreatedAt > p.LastReadAt)),
-                null));
+                        : p.LastReadAt == null || m.CreatedAt > p.LastReadAt))));
     }
 }
