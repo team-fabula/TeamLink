@@ -10,10 +10,17 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
 {
     public void Configure(EntityTypeBuilder<Conversation> builder)
     {
-        builder.ToTable(table => table.HasCheckConstraint(
-            "CK_Conversations_GroupFields",
-            "\"Type\" = 'GROUP' OR (\"Name\" IS NULL AND \"AvatarUrl\" IS NULL)"
-        ));
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "CK_Conversations_GroupFields",
+                "\"Type\" = 'GROUP' OR (\"Name\" IS NULL AND \"AvatarUrl\" IS NULL)"
+            );
+            table.HasCheckConstraint(
+                "CK_Conversations_PrivatePairKey",
+                "(\"Type\" = 'PRIVATE' AND \"PrivatePairKey\" IS NOT NULL) OR (\"Type\" <> 'PRIVATE' AND \"PrivatePairKey\" IS NULL)"
+            );
+        });
         builder.HasEnumCheckConstraint<Conversation, ConversationType>(nameof(Conversation.Type));
         builder.HasOne(conversation => conversation.CreatedBy)
             .WithMany(user => user.CreatedConversations)

@@ -1,0 +1,5 @@
+node_modules
+dist
+.expo
+# Keep local env files out of the image, so a developer's .env.local is never baked into the build.
+.env*
