@@ -10,7 +10,7 @@ public interface IConversationRepository
     Task<Guid?> FindPrivateAsync(Guid userId, Guid otherUserId, CancellationToken ct);
     void AddConversation(Conversation conversation);
     Task<int> SaveAsync(CancellationToken ct);
-    
+
     Task<ConversationParticipant?> GetActiveParticipantAsync(Guid userId, Guid conversationId, CancellationToken ct);
     Task<List<ConversationParticipant>> GetActiveParticipantsAsync(Guid conversationId, CancellationToken ct);
     Task<List<ConversationParticipant>> GetParticipantsByUserIdsAsync(Guid conversationId, Guid[] userIds, CancellationToken ct);

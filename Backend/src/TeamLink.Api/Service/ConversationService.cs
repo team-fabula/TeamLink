@@ -102,7 +102,7 @@ public sealed class ConversationService : IConversationService
         await PublishCreatedAsync(userId, conversation, participantIds);
         return CreatedConversationResponse(conversation, userId);
     }
-    
+
     public async Task<ConversationResponse> GetAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
         var conversation = await _repository.GetAsync(userId, conversationId, ct) ?? throw ConversationNotFound();

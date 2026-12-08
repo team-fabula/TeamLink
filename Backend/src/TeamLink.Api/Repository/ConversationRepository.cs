@@ -38,7 +38,7 @@ public sealed class ConversationRepository : IConversationRepository
             .Select(c => (Guid?)c.Id)
             .FirstOrDefaultAsync(ct);
     }
-    
+
     public Task<ConversationParticipant?> GetActiveParticipantAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
         return _db.ConversationParticipants

@@ -88,7 +88,7 @@ public sealed class ConversationController : ControllerBase
         var result = await _conversationService.AddParticipantsAsync(userId, conversationId, request, ct);
         return Ok(result);
     }
-    
+
     // POST api/v1/Conversation/{conversationId}/message
     [HttpPost("{conversationId:guid}/message")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status201Created)]
