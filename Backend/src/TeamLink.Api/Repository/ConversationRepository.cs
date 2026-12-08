@@ -61,7 +61,7 @@ public sealed class ConversationRepository : IConversationRepository
             throw new ConcurrentUpdateException("Conversation changed.", e);
         }
         catch (DbUpdateException e) when (e.InnerException is PostgresException
-            { SqlState: PostgresErrorCodes.SerializationFailure })
+        { SqlState: PostgresErrorCodes.SerializationFailure })
         {
             throw new ConcurrentUpdateException("Conversation changed.", e);
         }
