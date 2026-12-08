@@ -58,6 +58,7 @@ export default function Register() {
         <View style={styles.half}>
           <TextField
             label="First name"
+            placeholder="Jane"
             autoComplete="name-given"
             returnKeyType="next"
             value={values.firstName}
@@ -68,6 +69,7 @@ export default function Register() {
         <View style={styles.half}>
           <TextField
             label="Last name"
+            placeholder="Doe"
             autoComplete="name-family"
             returnKeyType="next"
             value={values.lastName}
@@ -99,6 +101,7 @@ export default function Register() {
       />
       <TextField
         label="Confirm password"
+        placeholder="Repeat your password"
         secureTextEntry
         autoComplete="new-password"
         returnKeyType="go"

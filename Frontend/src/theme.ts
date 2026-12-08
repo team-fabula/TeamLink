@@ -1,27 +1,26 @@
 // All colors and sizes in one place, so the look can be changed without touching screens.
 
 const palette = {
-  night: '#0f072b',
-  indigo: '#280f85',
+  night: '#070a33', // card, darkest blue
+  indigo: '#0d135c', // page
   crimson: '#e31e4d',
   orange: '#f58040',
 };
 
-// Screens use these names, so swapping the palette above is enough to restyle the app.
 export const colors = {
-  background: palette.night,
-  card: '#1e0a66', // night mixed halfway with indigo
-  track: palette.night, // groove behind the tab switch
-  input: palette.night,
-  border: '#3b2a99', // lighter indigo, separates card from page
+  background: palette.indigo,
+  card: palette.night,
+  track: palette.indigo, // groove behind the tab switch
+  input: palette.indigo,
+  border: '#27337f', // subtle blue, replaces the bright purple
   text: '#f3f1ff',
-  textMuted: '#b3aadb',
+  textMuted: '#a9b2e0',
   accent: palette.crimson, // main button
   onAccent: '#ffffff',
-  focus: palette.crimson, // input border when focused
-  link: palette.orange,
-  error: '#ff7a93', // light red, crimson itself is too dark for small text
-  tabActive: palette.indigo, 
+  focus: '#7f93ff', // light blue, so it never looks like an error
+  link: '#8ea2ff',
+  error: '#ff7a93',
+  tabActive: '#1b2788', // new, slightly lighter than the page
 };
 
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
