@@ -1,12 +1,6 @@
-import { Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
 
-import { colors } from '@/theme';
-
-// Placeholder screen. Replace with the real entry point (redirect to login / conversations).
+// Everyone starts at sign in for now. Logged-in users will get their own home page later.
 export default function Index() {
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: colors.text }}>TeamLink</Text>
-    </View>
-  );
+  return <Redirect href="/login" />;
 }
