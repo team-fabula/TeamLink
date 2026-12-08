@@ -57,6 +57,37 @@ public sealed class ConversationController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
+    // DELETE api/v1/Conversation/{conversationId}/participants/{userId}
+    [HttpDelete("{conversationId:guid}/participants/{userId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RemoveParticipant(Guid conversationId, Guid userId, CancellationToken ct)
+    {
+        var (actorId, _) = User.GetSessionInfo();
+        await _conversationService.RemoveParticipantAsync(actorId, conversationId, userId, ct);
+        return NoContent();
+    }
+
+    // POST api/v1/Conversation/{conversationId}/leave
+    [HttpPost("{conversationId:guid}/leave")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Leave(Guid conversationId, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        await _conversationService.LeaveAsync(userId, conversationId, ct);
+        return NoContent();
+    }
+
+    // PUT api/v1/Conversation/{conversationId}/participants/{userId}/role
+    [HttpPut("{conversationId:guid}/participants/{userId:guid}/role")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetParticipantRole(Guid conversationId, Guid userId,
+        [FromBody] SetParticipantRoleRequest request, CancellationToken ct)
+    {
+        var (actorId, _) = User.GetSessionInfo();
+        await _conversationService.SetParticipantRoleAsync(actorId, conversationId, userId, request.Role!.Value, ct);
+        return NoContent();
+    }
+
     // POST api/v1/Conversation/{conversationId}/message
     [HttpPost("{conversationId:guid}/message")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status201Created)]
