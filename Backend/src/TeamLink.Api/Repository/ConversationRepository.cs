@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 using TeamLink.Api.Data;
+using TeamLink.Api.Exceptions;
 using TeamLink.Api.Model;
 using TeamLink.Api.Schema.Enum;
 using TeamLink.Api.Schema.Internal;
@@ -28,33 +29,37 @@ public sealed class ConversationRepository : IConversationRepository
 
     public Task<Guid?> FindPrivateAsync(Guid userId, Guid otherUserId, CancellationToken ct)
     {
+        var pairKey = Conversation.BuildPrivatePairKey(userId, otherUserId);
         return _db.Conversations
             .AsNoTracking()
-            .Where(c => c.Type == ConversationType.PRIVATE
-                        && c.Participants.Count == 2
-                        && c.Participants.Any(p => p.UserId == userId && p.LeftAt == null)
-                        && c.Participants.Any(p => p.UserId == otherUserId && p.LeftAt == null))
+            .Where(c => c.Type == ConversationType.PRIVATE && c.PrivatePairKey == pairKey)
             .OrderBy(c => c.CreatedAt)
             .ThenBy(c => c.Id)
             .Select(c => (Guid?)c.Id)
             .FirstOrDefaultAsync(ct);
     }
 
-    public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct) =>
-        _db.Database.BeginTransactionAsync(ct);
-
-    public async Task LockPrivatePairAsync(Guid userId, Guid otherUserId, CancellationToken ct)
-    {
-        // Both directions use the same transaction lock, preventing duplicate private chats.
-        var ids = new[] { userId, otherUserId }.OrderBy(id => id).ToArray();
-        var key = $"private:{ids[0]}:{ids[1]}";
-        await _db.Database.ExecuteSqlAsync(
-            $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
-    }
-
     public void AddConversation(Conversation conversation) => _db.Conversations.Add(conversation);
 
-    public Task<int> SaveAsync(CancellationToken ct) => _db.SaveChangesAsync(ct);
+    public async Task<int> SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (IsUniqueViolation(e))
+        {
+            throw new DuplicateEntityException("Duplicate entity found.", e);
+        }
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException e)
+    {
+        return e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation
+        };
+    }
 
     private IQueryable<ConversationPreviewInternal> ChatList(Guid userId, Guid? conversationId = null)
     {

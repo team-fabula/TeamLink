@@ -51,8 +51,6 @@ public sealed class ConversationService : IConversationService
             throw ApiException.BadRequest(ErrorCodes.SelfReferenceNotAllowed, "Select another user for a private conversation.");
 
         var otherUser = await _userService.RequireUserAsync(request.UserId, ct);
-        await using var transaction = await _repository.BeginTransactionAsync(ct);
-        await _repository.LockPrivatePairAsync(userId, request.UserId, ct);
 
         var existingId = await _repository.FindPrivateAsync(userId, request.UserId, ct);
         if (existingId.HasValue)
@@ -60,15 +58,27 @@ public sealed class ConversationService : IConversationService
             var existing = await _repository.GetAsync(userId, existingId.Value, ct)
                 ?? throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "Conversation changed. Please try again.");
 
-            await transaction.CommitAsync(ct);
             return (MapExistingConversationResponse(existing, otherUser), false);
         }
 
         Guid[] participantIds = [userId, request.UserId];
         var conversation = CreateConversation(userId, ConversationType.PRIVATE, null, participantIds);
         _repository.AddConversation(conversation);
-        await _repository.SaveAsync(ct);
-        await transaction.CommitAsync(ct);
+        try
+        {
+            await _repository.SaveAsync(ct);
+        }
+        catch (DuplicateEntityException)
+        {
+            var concurrentId = await _repository.FindPrivateAsync(userId, request.UserId, ct);
+            if (!concurrentId.HasValue)
+                throw;
+
+            var concurrent = await _repository.GetAsync(userId, concurrentId.Value, ct)
+                ?? throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "Conversation changed. Please try again.");
+
+            return (MapExistingConversationResponse(concurrent, otherUser), false);
+        }
 
         await PublishCreatedAsync(userId, conversation, participantIds);
         return (CreatedConversationResponse(conversation, userId, otherUser), true);
@@ -101,7 +111,10 @@ public sealed class ConversationService : IConversationService
             Type = type,
             Name = name,
             CreatedById = userId,
-            CreatedAt = now
+            CreatedAt = now,
+            PrivatePairKey = type == ConversationType.PRIVATE
+                ? Conversation.BuildPrivatePairKey(participantIds[0], participantIds[1])
+                : null
         };
 
         foreach (var participantId in participantIds)
