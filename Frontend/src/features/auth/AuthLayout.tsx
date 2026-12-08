@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontSize, radius, shadow, spacing } from '@/theme';
 
-import { AuthBackground } from './AuthBackground';
 import { AuthTabs, type AuthMode } from './AuthTabs';
 
 interface AuthLayoutProps {
@@ -16,27 +15,28 @@ interface AuthLayoutProps {
 // Shared by login and register: one centered card with a switch between the two.
 export function AuthLayout({ mode, title, subtitle, children }: AuthLayoutProps) {
   return (
-    <View style={styles.page}>
-      <AuthBackground />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.logo}>
-          Team<Text style={styles.logoAccent}>Link</Text>
-        </Text>
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.logo}>
+        Team<Text style={styles.logoAccent}>Link</Text>
+      </Text>
 
-        <View style={styles.card}>
-          <AuthTabs mode={mode} />
+      <View style={styles.card}>
+        <AuthTabs mode={mode} />
 
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {title}
-            </Text>
-            <Text style={styles.muted}>{subtitle}</Text>
-          </View>
-
-          {children}
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {title}
+          </Text>
+          <Text style={styles.muted}>{subtitle}</Text>
         </View>
-      </ScrollView>
-    </View>
+
+        {children}
+      </View>
+    </ScrollView>
   );
 }
 

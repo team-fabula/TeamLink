@@ -37,10 +37,3 @@ export const shadow = {
   card: '0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(21, 6, 71, 0.08)', // large and soft
   raised: '0 1px 3px rgba(21, 6, 71, 0.15)', // small, for things inside a card
 };
-
-// Colors for the soft glows behind the auth page, as "r, g, b" so each glow can set its own opacity.
-export const glow = {
-  blue: '60, 80, 220',
-  crimson: '227, 30, 77',
-  orange: '245, 128, 64',
-};
