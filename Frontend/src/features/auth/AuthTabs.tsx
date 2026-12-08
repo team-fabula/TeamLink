@@ -21,6 +21,12 @@ const TABS: { mode: AuthMode; label: string; href: Href }[] = [
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
+// How far the highlight must be dragged, as a share of its full travel, to count as a choice.
+// Lower = lighter swipe. 0.5 would mean dragging it all the way to the middle.
+const SWITCH_AT = 0.2;
+// A flick faster than this (pixels per millisecond) switches no matter how short it was.
+const FLICK_SPEED = 0.3;
+
 // The sign in / create account switch. Tap a side, or drag the highlight across and let go.
 export function AuthTabs({ mode }: { mode: AuthMode }) {
   const router = useRouter();
@@ -52,10 +58,12 @@ export function AuthTabs({ mode }: { mode: AuthMode }) {
   const panResponder = useMemo(() => {
     // Let go (or the system cancels the drag): settle on whichever side is closer.
     const settle = (_: GestureResponderEvent, drag: PanResponderGestureState) => {
-      const position = dragStart.current + drag.dx / travel.current;
-      // A quick flick counts as a choice even if it did not cross the middle.
-      const flicked = Math.abs(drag.vx) > 0.5;
-      const toRegister = flicked ? drag.vx > 0 : position > 0.5;
+      const moved = drag.dx / travel.current; // share of full travel, negative = leftwards
+      const startedOnRegister = dragStart.current > 0.5;
+      const crossed = startedOnRegister ? moved < -SWITCH_AT : moved > SWITCH_AT;
+      // A quick flick counts as a choice even if it was short.
+      const flicked = Math.abs(drag.vx) > FLICK_SPEED;
+      const toRegister = flicked ? drag.vx > 0 : startedOnRegister !== crossed;
       select(toRegister ? 'register' : 'login');
       // The press on the tab under the finger arrives just after this, so keep ignoring it briefly.
       setTimeout(() => {
