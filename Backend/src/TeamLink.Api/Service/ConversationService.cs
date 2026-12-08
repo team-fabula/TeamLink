@@ -103,6 +103,119 @@ public sealed class ConversationService : IConversationService
         return CreatedConversationResponse(conversation, userId);
     }
 
+    public async Task RemoveParticipantAsync(Guid userId, Guid conversationId, Guid participantId, CancellationToken ct)
+    {
+        var removedEvent = await UpdateMembershipAsync(conversationId, conversation =>
+        {
+            var group = RequireGroup(conversation, userId);
+            RequireAdmin(group, userId);
+            if (userId == participantId)
+                throw ApiException.BadRequest(ErrorCodes.SelfReferenceNotAllowed, "Use the leave endpoint to leave the group.");
+
+            var participant = RequireTarget(group, participantId);
+            var recipientIds = ActiveRecipientIds(group);
+            participant.LeftAt = DateTime.UtcNow;
+            participant.RemovedById = userId;
+
+            return new ParticipantRemovedEvent(userId, conversationId, recipientIds, participantId);
+        }, ct);
+
+        await _eventBus.PublishAsync(removedEvent);
+    }
+
+    public async Task LeaveAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        var events = await UpdateMembershipAsync(conversationId, conversation =>
+        {
+            var group = RequireGroup(conversation, userId);
+            var participant = RequireTarget(group, userId);
+            var recipientIds = ActiveRecipientIds(group);
+            var remaining = group.Participants.Where(p => p.LeftAt == null && p.UserId != userId).ToArray();
+            participant.LeftAt = DateTime.UtcNow;
+            participant.RemovedById = null;
+
+            ParticipantRoleChangedEvent? roleChanged = null;
+            // Every participant may leave. Keep a non-empty group administrable.
+            if (participant.Role == ConversationParticipantRole.ADMIN
+                && remaining.Length > 0 && !remaining.Any(p => p.Role == ConversationParticipantRole.ADMIN))
+            {
+                var successor = remaining.OrderBy(p => p.JoinedAt).ThenBy(p => p.UserId).First();
+                successor.Role = ConversationParticipantRole.ADMIN;
+                roleChanged = new ParticipantRoleChangedEvent(userId, conversationId,
+                    remaining.Select(p => p.UserId).ToArray(), successor.UserId, successor.Role);
+            }
+
+            return (Left: new ParticipantLeftEvent(userId, conversationId, recipientIds), RoleChanged: roleChanged);
+        }, ct);
+
+        await _eventBus.PublishAsync(events.Left);
+        if (events.RoleChanged is not null)
+            await _eventBus.PublishAsync(events.RoleChanged);
+    }
+
+    public async Task SetParticipantRoleAsync(Guid userId, Guid conversationId, Guid participantId,
+        ConversationParticipantRole role, CancellationToken ct)
+    {
+        if (!Enum.IsDefined(role))
+            throw ApiException.BadRequest(ErrorCodes.ValidationError, "Invalid participant role.");
+
+        var roleChanged = await UpdateMembershipAsync<ParticipantRoleChangedEvent?>(conversationId, conversation =>
+        {
+            var group = RequireGroup(conversation, userId);
+            RequireAdmin(group, userId);
+            var participant = RequireTarget(group, participantId);
+            if (participant.Role == role)
+                return null;
+
+            if (role == ConversationParticipantRole.MEMBER && participant.Role == ConversationParticipantRole.ADMIN
+                && !group.Participants.Any(p => p.LeftAt == null && p.UserId != participantId
+                    && p.Role == ConversationParticipantRole.ADMIN))
+                throw ApiException.Conflict(ErrorCodes.LastAdminRequired, "The group must have at least one administrator.");
+
+            participant.Role = role;
+            return new ParticipantRoleChangedEvent(userId, conversationId, ActiveRecipientIds(group), participantId, role);
+        }, ct);
+
+        if (roleChanged is not null)
+            await _eventBus.PublishAsync(roleChanged);
+    }
+
+    private async Task<TResult> UpdateMembershipAsync<TResult>(Guid conversationId,
+        Func<Conversation?, TResult> update, CancellationToken ct)
+    {
+        try
+        {
+            return await _repository.UpdateMembershipAsync(conversationId, update, ct);
+        }
+        catch (ConcurrentUpdateException)
+        {
+            throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "Conversation changed. Please try again.");
+        }
+    }
+
+    private static Conversation RequireGroup(Conversation? conversation, Guid userId)
+    {
+        if (conversation is null || !conversation.Participants.Any(p => p.UserId == userId && p.LeftAt == null))
+            throw ApiException.Forbidden(ErrorCodes.Forbidden, "You are not a participant of this conversation.");
+        if (conversation.Type != ConversationType.GROUP)
+            throw ApiException.BadRequest(ErrorCodes.ValidationError, "This operation is only available for group conversations.");
+        return conversation;
+    }
+
+    private static void RequireAdmin(Conversation conversation, Guid userId)
+    {
+        if (!conversation.Participants.Any(p => p.UserId == userId && p.LeftAt == null
+            && p.Role == ConversationParticipantRole.ADMIN))
+            throw ApiException.Forbidden(ErrorCodes.Forbidden, "Only group administrators can perform this operation.");
+    }
+
+    private static ConversationParticipant RequireTarget(Conversation conversation, Guid participantId) =>
+        conversation.Participants.SingleOrDefault(p => p.UserId == participantId && p.LeftAt == null)
+        ?? throw ApiException.NotFound(ErrorCodes.ParticipantNotFound, "Active participant not found.");
+
+    private static Guid[] ActiveRecipientIds(Conversation conversation) =>
+        conversation.Participants.Where(p => p.LeftAt == null).Select(p => p.UserId).ToArray();
+
     private static Conversation CreateConversation(Guid userId, ConversationType type, string? name, Guid[] participantIds)
     {
         var now = DateTime.UtcNow;
