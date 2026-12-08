@@ -38,6 +38,34 @@ public sealed class ConversationRepository : IConversationRepository
             .Select(c => (Guid?)c.Id)
             .FirstOrDefaultAsync(ct);
     }
+    
+    public Task<ConversationParticipant?> GetActiveParticipantAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        return _db.ConversationParticipants
+            .AsNoTracking()
+            .Include(p => p.Conversation)
+            .SingleOrDefaultAsync(p => p.ConversationId == conversationId && p.UserId == userId && p.LeftAt == null, ct);
+    }
+
+    public Task<List<ConversationParticipant>> GetActiveParticipantsAsync(Guid conversationId, CancellationToken ct)
+    {
+        return _db.ConversationParticipants
+            .AsNoTracking()
+            .Include(p => p.User)
+            .Where(p => p.ConversationId == conversationId && p.LeftAt == null)
+            .OrderBy(p => p.JoinedAt)
+            .ThenBy(p => p.UserId)
+            .ToListAsync(ct);
+    }
+
+    public Task<List<ConversationParticipant>> GetParticipantsByUserIdsAsync(Guid conversationId, Guid[] userIds, CancellationToken ct)
+    {
+        return _db.ConversationParticipants
+            .Where(p => p.ConversationId == conversationId && userIds.Contains(p.UserId))
+            .ToListAsync(ct);
+    }
+
+    public void AddParticipant(ConversationParticipant participant) => _db.ConversationParticipants.Add(participant);
 
     public void AddConversation(Conversation conversation) => _db.Conversations.Add(conversation);
 
