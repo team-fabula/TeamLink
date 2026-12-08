@@ -16,10 +16,45 @@ namespace TeamLink.Api.Controller;
 public sealed class ConversationController : ControllerBase
 {
     private readonly IMessageService _messageService;
+    private readonly IConversationService _conversationService;
 
-    public ConversationController(IMessageService messageService)
+    public ConversationController(IMessageService messageService, IConversationService conversationService)
     {
         _messageService = messageService;
+        _conversationService = conversationService;
+    }
+
+    // GET api/v1/Conversation
+    [HttpGet]
+    [ProducesResponseType(typeof(IEnumerable<ConversationResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<ConversationResponse>>> GetList(CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.GetListAsync(userId, ct);
+        return Ok(result);
+    }
+
+    // POST api/v1/Conversation/private
+    [HttpPost("private")]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status201Created)]
+    public async Task<ActionResult<ConversationResponse>> CreatePrivate(
+        [FromBody] CreatePrivateConversationRequest request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var (result, created) = await _conversationService.CreatePrivateAsync(userId, request, ct);
+        return StatusCode(created ? StatusCodes.Status201Created : StatusCodes.Status200OK, result);
+    }
+
+    // POST api/v1/Conversation/group
+    [HttpPost("group")]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status201Created)]
+    public async Task<ActionResult<ConversationResponse>> CreateGroup(
+        [FromBody] CreateGroupConversationRequest request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.CreateGroupAsync(userId, request, ct);
+        return StatusCode(StatusCodes.Status201Created, result);
     }
 
     // POST api/v1/Conversation/{conversationId}/message

@@ -16,7 +16,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261129120000_AuthLoginLockout";
+    public override string LastMigrationId => "20261208002038_AddConversationPrivatePairKey";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -83,6 +83,10 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Name")
                     .HasColumnType("text");
 
+                b.Property<string>("PrivatePairKey")
+                    .HasMaxLength(73)
+                    .HasColumnType("character varying(73)");
+
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasColumnType("text");
@@ -93,9 +97,14 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("LastMessageAt");
 
+                b.HasIndex("PrivatePairKey")
+                    .IsUnique();
+
                 b.ToTable("Conversations", t =>
                     {
                         t.HasCheckConstraint("CK_Conversations_GroupFields", "\"Type\" = 'GROUP' OR (\"Name\" IS NULL AND \"AvatarUrl\" IS NULL)");
+
+                        t.HasCheckConstraint("CK_Conversations_PrivatePairKey", "(\"Type\" = 'PRIVATE' AND \"PrivatePairKey\" IS NOT NULL) OR (\"Type\" <> 'PRIVATE' AND \"PrivatePairKey\" IS NULL)");
 
                         t.HasCheckConstraint("CK_Conversations_Type", "\"Type\" IN ('PRIVATE', 'GROUP')");
                     });
@@ -404,9 +413,6 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("FailedLoginAttempts")
                     .HasColumnType("integer");
 
-                b.Property<DateTime?>("LockedUntil")
-                    .HasColumnType("timestamp with time zone");
-
                 b.Property<string>("FirstName")
                     .IsRequired()
                     .HasColumnType("text");
@@ -419,6 +425,9 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text");
 
                 b.Property<DateTime?>("LastSeenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("LockedUntil")
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("PasswordHash")
