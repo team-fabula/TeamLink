@@ -1,19 +1,32 @@
 // All colors and sizes in one place, so the look can be changed without touching screens.
 
+const palette = {
+  night: '#150647',
+  indigo: '#280f85',
+  crimson: '#e31e4d',
+};
+
+// Screens use these names, so swapping the palette above is enough to restyle the app.
 export const colors = {
-  background: '#1e1f24',
-  card: '#2b2d33',
-  input: '#1a1b1f',
-  border: '#3f424b',
-  text: '#f2f3f5',
-  textMuted: '#b0b3bc',
-  accent: '#5457e0', // buttons and focused inputs
-  accentText: '#a9abff', // lighter shade of the accent, readable as link text on dark
-  error: '#ff8f8f',
+  background: '#f5f4fa', // the page behind cards
+  card: '#ffffff',
+  track: '#edebf6', // groove behind the sign in / create account switch
+  input: '#f6f5fb',
+  border: '#d9d6ea',
+  text: palette.night,
+  textMuted: '#625c80',
+  accent: palette.crimson, // main buttons and the logo
+  onAccent: '#ffffff', // text on top of the accent
+  focus: palette.indigo, // not the accent, so a focused input never looks like an error
+  link: palette.indigo,
+  error: '#b80f39', // darker crimson, readable as small text on white
 };
 
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
 
-export const radius = { sm: 6, md: 12 };
+export const radius = { sm: 10, lg: 16 };
 
-export const fontSize = { sm: 13, md: 16, lg: 24 };
+export const fontSize = { sm: 13, md: 16, lg: 24, xl: 28 };
+
+// Soft two-layer shadow for cards.
+export const shadow = '0 1px 2px rgba(21, 6, 71, 0.06), 0 8px 24px rgba(21, 6, 71, 0.08)';

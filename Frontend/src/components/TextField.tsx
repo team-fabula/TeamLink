@@ -46,8 +46,11 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fontSize.md,
     padding: spacing.sm + spacing.xs,
+    // The border shows focus, so hide the browser's own outline on web.
+    outlineStyle: 'solid',
+    outlineWidth: 0,
   },
-  focused: { borderColor: colors.accent },
+  focused: { borderColor: colors.focus },
   invalid: { borderColor: colors.error },
   error: { color: colors.error, fontSize: fontSize.sm },
 });
