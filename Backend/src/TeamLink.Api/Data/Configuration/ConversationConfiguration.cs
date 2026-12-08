@@ -10,7 +10,8 @@ public sealed class ConversationConfiguration : IEntityTypeConfiguration<Convers
 {
     public void Configure(EntityTypeBuilder<Conversation> builder)
     {
-        builder.ToTable(table => {
+        builder.ToTable(table =>
+        {
             table.HasCheckConstraint(
                 "CK_Conversations_GroupFields",
                 "\"Type\" = 'GROUP' OR (\"Name\" IS NULL AND \"AvatarUrl\" IS NULL)"
