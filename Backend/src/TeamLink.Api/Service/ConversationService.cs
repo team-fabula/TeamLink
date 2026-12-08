@@ -102,6 +102,94 @@ public sealed class ConversationService : IConversationService
         await PublishCreatedAsync(userId, conversation, participantIds);
         return CreatedConversationResponse(conversation, userId);
     }
+    
+    public async Task<ConversationResponse> GetAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        var conversation = await _repository.GetAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
+
+        var otherUser = conversation.PrivateUserId.HasValue
+            ? await _userService.RequireUserAsync(conversation.PrivateUserId.Value, ct)
+            : null;
+
+        return MapExistingConversationResponse(conversation, otherUser);
+    }
+
+    public async Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        await RequireActiveParticipantAsync(userId, conversationId, ct);
+
+        var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
+        return participants.Select(p => new ParticipantResponse(p)).ToList();
+    }
+
+    public async Task<IEnumerable<ParticipantResponse>> AddParticipantsAsync(
+    Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct)
+    {
+        var actor = await RequireActiveParticipantAsync(userId, conversationId, ct);
+        if (actor.Conversation.Type != ConversationType.GROUP)
+            throw ApiException.BadRequest(ErrorCodes.ConversationNotGroup, "Participants can only be added to group conversations.");
+
+        var ids = request.ParticipantIds.Distinct().ToArray();
+        var users = await _userService.GetUsersAsync(ids, ct);
+        if (users.Count != ids.Length)
+            throw ApiException.NotFound(ErrorCodes.UserNotFound, "One or more participants were not found.");
+
+        var existing = (await _repository.GetParticipantsByUserIdsAsync(conversationId, ids, ct))
+            .ToDictionary(p => p.UserId);
+
+        var now = DateTime.UtcNow;
+        var addedIds = new List<Guid>();
+
+        foreach (var id in ids)
+        {
+            if (!existing.TryGetValue(id, out var row))
+            {
+                _repository.AddParticipant(new ConversationParticipant
+                {
+                    ConversationId = conversationId,
+                    UserId = id,
+                    Role = ConversationParticipantRole.MEMBER,
+                    AddedById = userId,
+                    JoinedAt = now
+                });
+                addedIds.Add(id);
+            }
+            else if (row.LeftAt is not null)
+            {
+                row.LeftAt = null;
+                row.RemovedById = null;
+                row.AddedById = userId;
+                row.JoinedAt = now;
+                row.Role = ConversationParticipantRole.MEMBER;
+                row.LastReadMessageId = null;
+                row.LastReadAt = null;
+                addedIds.Add(id);
+            }
+        }
+
+        if (addedIds.Count > 0)
+        {
+            try
+            {
+                await _repository.SaveAsync(ct);
+            }
+            catch (DuplicateEntityException)
+            {
+                throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The conversation changed. Please try again.");
+            }
+        }
+
+        var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
+        return participants.Select(p => new ParticipantResponse(p)).ToList();
+    }
+
+    private async Task<ConversationParticipant> RequireActiveParticipantAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        return await _repository.GetActiveParticipantAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
+    }
+
+    private static ApiException ConversationNotFound() =>
+    ApiException.NotFound(ErrorCodes.ConversationNotFound, "Conversation not found.");
 
     private static Conversation CreateConversation(Guid userId, ConversationType type, string? name, Guid[] participantIds)
     {
