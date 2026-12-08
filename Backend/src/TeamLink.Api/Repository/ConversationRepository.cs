@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TeamLink.Api.Data;
@@ -37,6 +38,33 @@ public sealed class ConversationRepository : IConversationRepository
             .ThenBy(c => c.Id)
             .Select(c => (Guid?)c.Id)
             .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<TResult> UpdateMembershipAsync<TResult>(Guid conversationId,
+        Func<Conversation?, TResult> update, CancellationToken ct)
+    {
+        // Permission checks and membership changes must use the same consistent snapshot.
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
+        {
+            var conversation = await _db.Conversations
+                .Include(c => c.Participants.Where(p => p.LeftAt == null))
+                .SingleOrDefaultAsync(c => c.Id == conversationId, ct);
+
+            var result = update(conversation);
+            await SaveAsync(ct);
+            await transaction.CommitAsync(ct);
+            return result;
+        }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.SerializationFailure)
+        {
+            throw new ConcurrentUpdateException("Conversation changed.", e);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.SerializationFailure })
+        {
+            throw new ConcurrentUpdateException("Conversation changed.", e);
+        }
     }
 
     public void AddConversation(Conversation conversation) => _db.Conversations.Add(conversation);
