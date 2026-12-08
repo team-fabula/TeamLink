@@ -33,7 +33,7 @@ export function AuthTabs({ mode }: { mode: AuthMode }) {
   const [hovered, setHovered] = useState<AuthMode | null>(null);
 
   // 0 = sign in is selected, 1 = create account is. The highlight and the labels follow it.
-  const progress = useRef(new Animated.Value(mode === 'register' ? 1 : 0)).current;
+  const [progress] = useState(() => new Animated.Value(mode === 'register' ? 1 : 0));
   const dragStart = useRef(0); // where the highlight was when the finger went down
   const travel = useRef(0); // how far the highlight can move, measured once laid out
   const dragging = useRef(false); // true during a drag, so the tab under the finger ignores the press
@@ -71,6 +71,8 @@ export function AuthTabs({ mode }: { mode: AuthMode }) {
       }, 50);
     };
 
+    // The refs are only read inside the touch handlers below, never while rendering.
+    // eslint-disable-next-line react-hooks/refs
     return PanResponder.create({
       // Only take over once the finger moves sideways, so plain taps still reach the tabs.
       onMoveShouldSetPanResponder: (_, drag) =>
