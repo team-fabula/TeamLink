@@ -105,8 +105,11 @@ public sealed class ConversationService : IConversationService
 
     public async Task RemoveParticipantAsync(Guid userId, Guid conversationId, Guid participantId, CancellationToken ct)
     {
-        var removedEvent = await UpdateMembershipAsync(conversationId, conversation =>
+        ParticipantRemovedEvent removedEvent;
+        try
         {
+            await using var transaction = await _repository.BeginSerializableTransactionAsync(ct);
+            var conversation = await _repository.GetWithActiveParticipantsAsync(conversationId, ct);
             var group = RequireGroup(conversation, userId);
             RequireAdmin(group, userId);
             if (userId == participantId)
@@ -117,16 +120,26 @@ public sealed class ConversationService : IConversationService
             participant.LeftAt = DateTime.UtcNow;
             participant.RemovedById = userId;
 
-            return new ParticipantRemovedEvent(userId, conversationId, recipientIds, participantId);
-        }, ct);
+            removedEvent = new ParticipantRemovedEvent(userId, conversationId, recipientIds, participantId);
+            await _repository.SaveAsync(ct);
+            await _repository.CommitTransactionAsync(transaction, ct);
+        }
+        catch (ConcurrentUpdateException)
+        {
+            throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "Conversation changed. Please try again.");
+        }
 
         await _eventBus.PublishAsync(removedEvent);
     }
 
     public async Task LeaveAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
-        var events = await UpdateMembershipAsync(conversationId, conversation =>
+        ParticipantLeftEvent leftEvent;
+        ParticipantRoleChangedEvent? roleChanged = null;
+        try
         {
+            await using var transaction = await _repository.BeginSerializableTransactionAsync(ct);
+            var conversation = await _repository.GetWithActiveParticipantsAsync(conversationId, ct);
             var group = RequireGroup(conversation, userId);
             var participant = RequireTarget(group, userId);
             var recipientIds = ActiveRecipientIds(group);
@@ -134,7 +147,6 @@ public sealed class ConversationService : IConversationService
             participant.LeftAt = DateTime.UtcNow;
             participant.RemovedById = null;
 
-            ParticipantRoleChangedEvent? roleChanged = null;
             // Every participant may leave. Keep a non-empty group administrable.
             if (participant.Role == ConversationParticipantRole.ADMIN
                 && remaining.Length > 0 && !remaining.Any(p => p.Role == ConversationParticipantRole.ADMIN))
@@ -145,27 +157,39 @@ public sealed class ConversationService : IConversationService
                     remaining.Select(p => p.UserId).ToArray(), successor.UserId, successor.Role);
             }
 
-            return (Left: new ParticipantLeftEvent(userId, conversationId, recipientIds), RoleChanged: roleChanged);
-        }, ct);
+            leftEvent = new ParticipantLeftEvent(userId, conversationId, recipientIds);
+            await _repository.SaveAsync(ct);
+            await _repository.CommitTransactionAsync(transaction, ct);
+        }
+        catch (ConcurrentUpdateException)
+        {
+            throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "Conversation changed. Please try again.");
+        }
 
-        await _eventBus.PublishAsync(events.Left);
-        if (events.RoleChanged is not null)
-            await _eventBus.PublishAsync(events.RoleChanged);
+        await _eventBus.PublishAsync(leftEvent);
+        if (roleChanged is not null)
+            await _eventBus.PublishAsync(roleChanged);
     }
 
     public async Task SetParticipantRoleAsync(Guid userId, Guid conversationId, Guid participantId,
         ConversationParticipantRole role, CancellationToken ct)
     {
         if (!Enum.IsDefined(role))
-            throw ApiException.BadRequest(ErrorCodes.ValidationError, "Invalid participant role.");
+            throw new ArgumentOutOfRangeException(nameof(role), role, "Invalid participant role.");
 
-        var roleChanged = await UpdateMembershipAsync<ParticipantRoleChangedEvent?>(conversationId, conversation =>
+        ParticipantRoleChangedEvent roleChanged;
+        try
         {
+            await using var transaction = await _repository.BeginSerializableTransactionAsync(ct);
+            var conversation = await _repository.GetWithActiveParticipantsAsync(conversationId, ct);
             var group = RequireGroup(conversation, userId);
             RequireAdmin(group, userId);
             var participant = RequireTarget(group, participantId);
             if (participant.Role == role)
-                return null;
+            {
+                await _repository.CommitTransactionAsync(transaction, ct);
+                return;
+            }
 
             if (role == ConversationParticipantRole.MEMBER && participant.Role == ConversationParticipantRole.ADMIN
                 && !group.Participants.Any(p => p.LeftAt == null && p.UserId != participantId
@@ -173,24 +197,16 @@ public sealed class ConversationService : IConversationService
                 throw ApiException.Conflict(ErrorCodes.LastAdminRequired, "The group must have at least one administrator.");
 
             participant.Role = role;
-            return new ParticipantRoleChangedEvent(userId, conversationId, ActiveRecipientIds(group), participantId, role);
-        }, ct);
-
-        if (roleChanged is not null)
-            await _eventBus.PublishAsync(roleChanged);
-    }
-
-    private async Task<TResult> UpdateMembershipAsync<TResult>(Guid conversationId,
-        Func<Conversation?, TResult> update, CancellationToken ct)
-    {
-        try
-        {
-            return await _repository.UpdateMembershipAsync(conversationId, update, ct);
+            roleChanged = new ParticipantRoleChangedEvent(userId, conversationId, ActiveRecipientIds(group), participantId, role);
+            await _repository.SaveAsync(ct);
+            await _repository.CommitTransactionAsync(transaction, ct);
         }
         catch (ConcurrentUpdateException)
         {
             throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "Conversation changed. Please try again.");
         }
+
+        await _eventBus.PublishAsync(roleChanged);
     }
 
     private static Conversation RequireGroup(Conversation? conversation, Guid userId)

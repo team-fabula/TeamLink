@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using TeamLink.Api.Data;
 using TeamLink.Api.Exceptions;
@@ -40,28 +41,39 @@ public sealed class ConversationRepository : IConversationRepository
             .FirstOrDefaultAsync(ct);
     }
 
-    public async Task<TResult> UpdateMembershipAsync<TResult>(Guid conversationId,
-        Func<Conversation?, TResult> update, CancellationToken ct)
+    public async Task<IDbContextTransaction> BeginSerializableTransactionAsync(CancellationToken ct)
     {
-        // Permission checks and membership changes must use the same consistent snapshot.
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
-            var conversation = await _db.Conversations
-                .Include(c => c.Participants.Where(p => p.LeftAt == null))
-                .SingleOrDefaultAsync(c => c.Id == conversationId, ct);
-
-            var result = update(conversation);
-            await SaveAsync(ct);
-            await transaction.CommitAsync(ct);
-            return result;
+            return await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         }
-        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.SerializationFailure)
+        catch (PostgresException e) when (IsSerializationFailure(e))
         {
             throw new ConcurrentUpdateException("Conversation changed.", e);
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException
-        { SqlState: PostgresErrorCodes.SerializationFailure })
+    }
+
+    public async Task<Conversation?> GetWithActiveParticipantsAsync(Guid conversationId, CancellationToken ct)
+    {
+        try
+        {
+            return await _db.Conversations
+                .Include(c => c.Participants.Where(p => p.LeftAt == null))
+                .SingleOrDefaultAsync(c => c.Id == conversationId, ct);
+        }
+        catch (PostgresException e) when (IsSerializationFailure(e))
+        {
+            throw new ConcurrentUpdateException("Conversation changed.", e);
+        }
+    }
+
+    public async Task CommitTransactionAsync(IDbContextTransaction transaction, CancellationToken ct)
+    {
+        try
+        {
+            await transaction.CommitAsync(ct);
+        }
+        catch (PostgresException e) when (IsSerializationFailure(e))
         {
             throw new ConcurrentUpdateException("Conversation changed.", e);
         }
@@ -75,11 +87,23 @@ public sealed class ConversationRepository : IConversationRepository
         {
             return await _db.SaveChangesAsync(ct);
         }
+        catch (PostgresException e) when (IsSerializationFailure(e))
+        {
+            throw new ConcurrentUpdateException("Conversation changed.", e);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException postgresException
+                                         && IsSerializationFailure(postgresException))
+        {
+            throw new ConcurrentUpdateException("Conversation changed.", e);
+        }
         catch (DbUpdateException e) when (IsUniqueViolation(e))
         {
             throw new DuplicateEntityException("Duplicate entity found.", e);
         }
     }
+
+    private static bool IsSerializationFailure(PostgresException e) =>
+        e.SqlState == PostgresErrorCodes.SerializationFailure;
 
     private static bool IsUniqueViolation(DbUpdateException e)
     {
