@@ -57,6 +57,38 @@ public sealed class ConversationController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
+    // GET api/v1/Conversation/{conversationId}
+    [HttpGet("{conversationId:guid}")]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConversationResponse>> Get(Guid conversationId, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.GetAsync(userId, conversationId, ct);
+        return Ok(result);
+    }
+
+    // GET api/v1/Conversation/{conversationId}/participants
+    [HttpGet("{conversationId:guid}/participants")]
+    [ProducesResponseType(typeof(IEnumerable<ParticipantResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<ParticipantResponse>>> GetParticipants(
+        Guid conversationId, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.GetParticipantsAsync(userId, conversationId, ct);
+        return Ok(result);
+    }
+
+    // POST api/v1/Conversation/{conversationId}/participants
+    [HttpPost("{conversationId:guid}/participants")]
+    [ProducesResponseType(typeof(IEnumerable<Guid>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<Guid>>> AddParticipants(
+        Guid conversationId, [FromBody] AddParticipantsRequest request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.AddParticipantsAsync(userId, conversationId, request, ct);
+        return Ok(result);
+    }
+
     // POST api/v1/Conversation/{conversationId}/message
     [HttpPost("{conversationId:guid}/message")]
     [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status201Created)]
