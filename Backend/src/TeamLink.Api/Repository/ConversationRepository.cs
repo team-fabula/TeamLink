@@ -47,6 +47,15 @@ public sealed class ConversationRepository : IConversationRepository
             .SingleOrDefaultAsync(p => p.ConversationId == conversationId && p.UserId == userId && p.LeftAt == null, ct);
     }
 
+    public Task<DateTime?> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        return _db.ConversationParticipants
+            .AsNoTracking()
+            .Where(p => p.ConversationId == conversationId && p.UserId == userId && p.LeftAt == null)
+            .Select(p => (DateTime?)p.JoinedAt)
+            .SingleOrDefaultAsync(ct);
+    }
+
     public Task<List<ConversationParticipant>> GetActiveParticipantsAsync(Guid conversationId, CancellationToken ct)
     {
         return _db.ConversationParticipants

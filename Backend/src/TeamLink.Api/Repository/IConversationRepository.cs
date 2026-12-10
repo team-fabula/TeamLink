@@ -12,6 +12,7 @@ public interface IConversationRepository
     Task<int> SaveAsync(CancellationToken ct);
 
     Task<ConversationParticipant?> GetActiveParticipantAsync(Guid userId, Guid conversationId, CancellationToken ct);
+    Task<DateTime?> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct);
     Task<List<ConversationParticipant>> GetActiveParticipantsAsync(Guid conversationId, CancellationToken ct);
     Task<List<ConversationParticipant>> GetParticipantsByUserIdsAsync(Guid conversationId, Guid[] userIds, CancellationToken ct);
     void AddParticipant(ConversationParticipant participant);

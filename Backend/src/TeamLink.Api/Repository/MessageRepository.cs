@@ -16,15 +16,6 @@ public sealed class MessageRepository : IMessageRepository
         _db = db;
     }
 
-    public Task<ConversationParticipant?> GetActiveParticipantAsync(Guid conversationId, Guid userId, CancellationToken ct)
-    {
-        return _db.ConversationParticipants
-            .AsNoTracking()
-            .SingleOrDefaultAsync(p => p.ConversationId == conversationId
-                                       && p.UserId == userId
-                                       && p.LeftAt == null, ct);
-    }
-
     public Task<Conversation?> GetConversationAsync(Guid conversationId, CancellationToken ct)
     {
         return _db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId, ct);

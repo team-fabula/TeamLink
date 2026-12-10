@@ -114,9 +114,14 @@ public sealed class ConversationService : IConversationService
         return MapExistingConversationResponse(conversation, otherUser);
     }
 
+    public Task<DateTime?> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        return _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
+    }
+
     public async Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
-        await RequireActiveParticipantAsync(userId, conversationId, ct);
+        _ = await _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
 
         var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
         return participants.Select(p => new ParticipantResponse(p)).ToList();
@@ -125,7 +130,7 @@ public sealed class ConversationService : IConversationService
     public async Task<IEnumerable<ParticipantResponse>> AddParticipantsAsync(
     Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct)
     {
-        var actor = await RequireActiveParticipantAsync(userId, conversationId, ct);
+        var actor = await _repository.GetActiveParticipantAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
         if (actor.Conversation.Type != ConversationType.GROUP)
             throw ApiException.BadRequest(ErrorCodes.ConversationNotGroup, "Participants can only be added to group conversations.");
 
@@ -182,14 +187,6 @@ public sealed class ConversationService : IConversationService
         var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
         return participants.Select(p => new ParticipantResponse(p)).ToList();
     }
-
-    private async Task<ConversationParticipant> RequireActiveParticipantAsync(Guid userId, Guid conversationId, CancellationToken ct)
-    {
-        return await _repository.GetActiveParticipantAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
-    }
-
-    private static ApiException ConversationNotFound() =>
-    ApiException.NotFound(ErrorCodes.ConversationNotFound, "Conversation not found.");
 
     private static Conversation CreateConversation(Guid userId, ConversationType type, string? name, Guid[] participantIds)
     {
@@ -258,4 +255,7 @@ public sealed class ConversationService : IConversationService
     private ValueTask PublishCreatedAsync(Guid userId, Conversation conversation, Guid[] participantIds) =>
         _eventBus.PublishAsync(new ConversationCreatedEvent(
             userId, conversation.Id, participantIds, conversation.Type, conversation.Name, participantIds));
+
+    private static ApiException ConversationNotFound() =>
+        ApiException.NotFound(ErrorCodes.ConversationNotFound, "Conversation not found.");
 }
