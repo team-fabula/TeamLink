@@ -221,7 +221,7 @@ public sealed class ConversationService : IConversationService
             ?? throw ConversationNotFound();
 
         if (conversation.Type != ConversationType.GROUP)
-            throw ApiException.BadRequest(ErrorCodes.GroupConversationRequired, "This operation is only available for group conversations.");
+            throw ApiException.BadRequest(ErrorCodes.ConversationNotGroup, "This operation is only available for group conversations.");
 
         return participant;
     }
@@ -238,6 +238,91 @@ public sealed class ConversationService : IConversationService
 
     private static Guid[] GetActiveRecipientIds(Conversation conversation) =>
         conversation.Participants.Where(p => p.LeftAt == null).Select(p => p.UserId).ToArray();
+
+
+    public async Task<ConversationResponse> GetAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        var conversation = await _repository.GetAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
+
+        var otherUser = conversation.PrivateUserId.HasValue
+            ? await _userService.RequireUserAsync(conversation.PrivateUserId.Value, ct)
+            : null;
+
+        return MapExistingConversationResponse(conversation, otherUser);
+    }
+
+    public async Task<DateTime> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        return await _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
+    }
+
+    public async Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        _ = await GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
+
+        var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
+        return participants.Select(p => new ParticipantResponse(p)).ToList();
+    }
+
+    public async Task<IEnumerable<Guid>> AddParticipantsAsync(
+    Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct)
+    {
+        var actor = await _repository.GetActiveParticipantAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
+        if (actor.Conversation.Type != ConversationType.GROUP)
+            throw ApiException.BadRequest(ErrorCodes.ConversationNotGroup, "Participants can only be added to group conversations.");
+
+        var ids = request.ParticipantIds.Distinct().ToArray();
+        var users = await _userService.GetUsersAsync(ids, ct);
+        if (users.Count != ids.Length)
+            throw ApiException.NotFound(ErrorCodes.UserNotFound, "One or more participants were not found.");
+
+        var existing = (await _repository.GetParticipantsByUserIdsAsync(conversationId, ids, ct))
+            .ToDictionary(p => p.UserId);
+
+        var now = DateTime.UtcNow;
+        var addedParticipantIds = new List<Guid>();
+
+        foreach (var id in ids)
+        {
+            if (!existing.TryGetValue(id, out var row))
+            {
+                _repository.AddParticipant(new ConversationParticipant
+                {
+                    ConversationId = conversationId,
+                    UserId = id,
+                    Role = ConversationParticipantRole.MEMBER,
+                    AddedById = userId,
+                    JoinedAt = now
+                });
+                addedParticipantIds.Add(id);
+            }
+            else if (row.LeftAt is not null)
+            {
+                row.LeftAt = null;
+                row.RemovedById = null;
+                row.AddedById = userId;
+                row.JoinedAt = now;
+                row.Role = ConversationParticipantRole.MEMBER;
+                row.LastReadMessageId = null;
+                row.LastReadAt = null;
+                addedParticipantIds.Add(id);
+            }
+        }
+
+        if (addedParticipantIds.Count > 0)
+        {
+            try
+            {
+                await _repository.SaveAsync(ct);
+            }
+            catch (DuplicateEntityException)
+            {
+                throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The conversation changed. Please try again.");
+            }
+        }
+
+        return addedParticipantIds;
+    }
 
     private static Conversation CreateConversation(Guid userId, ConversationType type, string? name, Guid[] participantIds)
     {

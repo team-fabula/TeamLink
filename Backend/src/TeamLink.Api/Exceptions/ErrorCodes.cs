@@ -15,7 +15,7 @@ public static class ErrorCodes
     public const string MessageDeleted = "MESSAGE_DELETED";
     public const string SelfReferenceNotAllowed = "SELF_REFERENCE_NOT_ALLOWED";
     public const string ParticipantNotFound = "PARTICIPANT_NOT_FOUND";
-    public const string GroupConversationRequired = "GROUP_CONVERSATION_REQUIRED";
     public const string LastAdminRequired = "LAST_ADMIN_REQUIRED";
     public const string ConcurrentUpdate = "CONCURRENT_UPDATE";
+    public const string ConversationNotGroup = "CONVERSATION_NOT_GROUP";
 }

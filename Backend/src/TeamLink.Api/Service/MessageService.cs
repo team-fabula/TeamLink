@@ -13,15 +13,17 @@ public sealed class MessageService : IMessageService
     private const int MaxSearchResults = 50;
 
     private readonly IMessageRepository _repository;
+    private readonly IConversationService _conversationService;
 
-    public MessageService(IMessageRepository repository)
+    public MessageService(IMessageRepository repository, IConversationService conversationService)
     {
         _repository = repository;
+        _conversationService = conversationService;
     }
 
     public async Task<MessageResponse> SendAsync(Guid userId, Guid conversationId, MessageRequest request, CancellationToken ct)
     {
-        await RequireParticipantAsync(conversationId, userId, ct);
+        _ = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
 
         var content = request.Content.Trim();
         var now = DateTime.UtcNow;
@@ -49,10 +51,10 @@ public sealed class MessageService : IMessageService
 
     public async Task<MessagePageResponse> GetHistoryAsync(Guid userId, Guid conversationId, DateTime? before, Guid? beforeId, int? limit, CancellationToken ct)
     {
-        var participant = await RequireParticipantAsync(conversationId, userId, ct);
+        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
         var take = Math.Clamp(limit ?? PageSize, 1, PageSize);
 
-        var rows = await _repository.GetHistoryAsync(conversationId, participant.JoinedAt, before, beforeId, take + 1, ct);
+        var rows = await _repository.GetHistoryAsync(conversationId, joinedAt, before, beforeId, take + 1, ct);
         var hasMore = rows.Count > take;
         var page = rows.Take(take).ToList();
 
@@ -65,16 +67,16 @@ public sealed class MessageService : IMessageService
 
     public async Task<IEnumerable<ShortMessageResponse>> SearchAsync(Guid userId, Guid conversationId, string query, CancellationToken ct)
     {
-        var participant = await RequireParticipantAsync(conversationId, userId, ct);
+        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
 
-        var rows = await _repository.SearchAsync(conversationId, participant.JoinedAt, query.Trim(), MaxSearchResults, ct);
+        var rows = await _repository.SearchAsync(conversationId, joinedAt, query.Trim(), MaxSearchResults, ct);
         return rows.Select(m => new ShortMessageResponse(m));
     }
 
     public async Task<IEnumerable<ShortMessageResponse>> GetPinnedAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
-        var participant = await RequireParticipantAsync(conversationId, userId, ct);
-        var rows = await _repository.GetPinnedAsync(conversationId, participant.JoinedAt, ct);
+        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
+        var rows = await _repository.GetPinnedAsync(conversationId, joinedAt, ct);
         return rows.Select(p => new ShortMessageResponse(p.Message, isPinned: true));
     }
 
@@ -235,13 +237,6 @@ public sealed class MessageService : IMessageService
         return new MessageResponse(message);
     }
 
-
-    private async Task<ConversationParticipant> RequireParticipantAsync(Guid conversationId, Guid userId, CancellationToken ct)
-    {
-        // TODO: replace with IConversationService once the conversations module exists (modules should talk through services, not repositories).
-        var participant = await _repository.GetActiveParticipantAsync(conversationId, userId, ct);
-        return participant ?? throw ApiException.Forbidden(ErrorCodes.Forbidden, "You are not a participant of this conversation.");
-    }
     private static ApiException MessageDeleted() =>
         ApiException.BadRequest(ErrorCodes.MessageDeleted, "This message was deleted.");
 
