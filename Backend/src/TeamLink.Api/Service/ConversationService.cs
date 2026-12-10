@@ -114,14 +114,14 @@ public sealed class ConversationService : IConversationService
         return MapExistingConversationResponse(conversation, otherUser);
     }
 
-    public Task<DateTime?> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    public async Task<DateTime> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
-        return _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
+        return await _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
     }
 
     public async Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
-        _ = await _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
+        _ = await GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
 
         var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
         return participants.Select(p => new ParticipantResponse(p)).ToList();

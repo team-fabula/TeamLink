@@ -23,8 +23,7 @@ public sealed class MessageService : IMessageService
 
     public async Task<MessageResponse> SendAsync(Guid userId, Guid conversationId, MessageRequest request, CancellationToken ct)
     {
-        _ = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct)
-            ?? throw NotParticipant();
+        _ = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
 
         var content = request.Content.Trim();
         var now = DateTime.UtcNow;
@@ -52,8 +51,7 @@ public sealed class MessageService : IMessageService
 
     public async Task<MessagePageResponse> GetHistoryAsync(Guid userId, Guid conversationId, DateTime? before, Guid? beforeId, int? limit, CancellationToken ct)
     {
-        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct)
-            ?? throw NotParticipant();
+        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
         var take = Math.Clamp(limit ?? PageSize, 1, PageSize);
 
         var rows = await _repository.GetHistoryAsync(conversationId, joinedAt, before, beforeId, take + 1, ct);
@@ -69,8 +67,7 @@ public sealed class MessageService : IMessageService
 
     public async Task<IEnumerable<ShortMessageResponse>> SearchAsync(Guid userId, Guid conversationId, string query, CancellationToken ct)
     {
-        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct)
-            ?? throw NotParticipant();
+        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
 
         var rows = await _repository.SearchAsync(conversationId, joinedAt, query.Trim(), MaxSearchResults, ct);
         return rows.Select(m => new ShortMessageResponse(m));
@@ -78,8 +75,7 @@ public sealed class MessageService : IMessageService
 
     public async Task<IEnumerable<ShortMessageResponse>> GetPinnedAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
-        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct)
-            ?? throw NotParticipant();
+        var joinedAt = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
         var rows = await _repository.GetPinnedAsync(conversationId, joinedAt, ct);
         return rows.Select(p => new ShortMessageResponse(p.Message, isPinned: true));
     }
@@ -240,10 +236,6 @@ public sealed class MessageService : IMessageService
 
         return new MessageResponse(message);
     }
-
-
-    private static ApiException NotParticipant() =>
-        ApiException.Forbidden(ErrorCodes.Forbidden, "You are not a participant of this conversation.");
 
     private static ApiException MessageDeleted() =>
         ApiException.BadRequest(ErrorCodes.MessageDeleted, "This message was deleted.");
