@@ -127,7 +127,7 @@ public sealed class ConversationService : IConversationService
         return participants.Select(p => new ParticipantResponse(p)).ToList();
     }
 
-    public async Task<IEnumerable<ParticipantResponse>> AddParticipantsAsync(
+    public async Task<IEnumerable<Guid>> AddParticipantsAsync(
     Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct)
     {
         var actor = await _repository.GetActiveParticipantAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
@@ -143,7 +143,7 @@ public sealed class ConversationService : IConversationService
             .ToDictionary(p => p.UserId);
 
         var now = DateTime.UtcNow;
-        var addedIds = new List<Guid>();
+        var addedParticipantIds = new List<Guid>();
 
         foreach (var id in ids)
         {
@@ -157,7 +157,7 @@ public sealed class ConversationService : IConversationService
                     AddedById = userId,
                     JoinedAt = now
                 });
-                addedIds.Add(id);
+                addedParticipantIds.Add(id);
             }
             else if (row.LeftAt is not null)
             {
@@ -168,11 +168,11 @@ public sealed class ConversationService : IConversationService
                 row.Role = ConversationParticipantRole.MEMBER;
                 row.LastReadMessageId = null;
                 row.LastReadAt = null;
-                addedIds.Add(id);
+                addedParticipantIds.Add(id);
             }
         }
 
-        if (addedIds.Count > 0)
+        if (addedParticipantIds.Count > 0)
         {
             try
             {
@@ -184,8 +184,7 @@ public sealed class ConversationService : IConversationService
             }
         }
 
-        var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
-        return participants.Select(p => new ParticipantResponse(p)).ToList();
+        return addedParticipantIds;
     }
 
     private static Conversation CreateConversation(Guid userId, ConversationType type, string? name, Guid[] participantIds)

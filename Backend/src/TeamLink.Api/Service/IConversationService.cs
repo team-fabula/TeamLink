@@ -11,5 +11,5 @@ public interface IConversationService
     Task<ConversationResponse> GetAsync(Guid userId, Guid conversationId, CancellationToken ct);
     Task<DateTime> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct);
     Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct);
-    Task<IEnumerable<ParticipantResponse>> AddParticipantsAsync(Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct);
+    Task<IEnumerable<Guid>> AddParticipantsAsync(Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct);
 }

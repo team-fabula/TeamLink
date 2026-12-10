@@ -80,8 +80,8 @@ public sealed class ConversationController : ControllerBase
 
     // POST api/v1/Conversation/{conversationId}/participants
     [HttpPost("{conversationId:guid}/participants")]
-    [ProducesResponseType(typeof(IEnumerable<ParticipantResponse>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<ParticipantResponse>>> AddParticipants(
+    [ProducesResponseType(typeof(IEnumerable<Guid>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<Guid>>> AddParticipants(
         Guid conversationId, [FromBody] AddParticipantsRequest request, CancellationToken ct)
     {
         var (userId, _) = User.GetSessionInfo();
