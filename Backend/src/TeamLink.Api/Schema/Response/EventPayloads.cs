@@ -2,7 +2,7 @@ using TeamLink.Api.Schema.Enum;
 
 namespace TeamLink.Api.Schema.Response;
 
-public sealed record MessageSentPayload(string Message);
+public sealed record MessageSentPayload(MessageResponse Message);
 public sealed record MessageEditedPayload(Guid MessageId, string Content, DateTime EditedAt);
 public sealed record MessageDeletedPayload(Guid MessageId);
 public sealed record ReactionChangedPayload(Guid UserId, Guid MessageId, ReactionType? Reaction);

@@ -3,6 +3,8 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using TeamLink.Api.EventBus;
+using TeamLink.Api.EventBus.Events.Auth;
 using TeamLink.Api.Exceptions;
 using TeamLink.Api.Model;
 using TeamLink.Api.Repository;
@@ -17,15 +19,22 @@ public sealed class AuthService : IAuthService
 {
     private readonly IAuthRepository _authRepository;
     private readonly ITokenService _tokenService;
+    private readonly IEventBus _eventBus;
     private readonly AuthSettings _authSettings;
     private readonly IPasswordHasherService _passwordHasherService;
 
-    public AuthService(IAuthRepository authRepository, ITokenService tokenService, IPasswordHasherService passwordHasherService, IOptions<AuthSettings> options)
+    public AuthService(
+        IAuthRepository authRepository,
+        ITokenService tokenService,
+        IPasswordHasherService passwordHasherService,
+        IOptions<AuthSettings> options,
+        IEventBus eventBus)
     {
         _authRepository = authRepository;
         _tokenService = tokenService;
         _authSettings = options.Value;
         _passwordHasherService = passwordHasherService;
+        _eventBus = eventBus;
     }
 
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
@@ -145,7 +154,9 @@ public sealed class AuthService : IAuthService
 
     public async Task LogoutAsync(Guid userId, Guid sessionId, CancellationToken ct)
     {
-        await _authRepository.RevokeSessionAsync(userId, sessionId, DateTime.UtcNow, ct);
+        var revoked = await _authRepository.RevokeSessionAsync(userId, sessionId, DateTime.UtcNow, ct);
+        if (revoked == 1)
+            await _eventBus.PublishAsync(new SessionRevokedEvent(userId, sessionId), ct);
     }
 
     public Task<bool> IsSessionActiveAsync(Guid userId, Guid sessionId, CancellationToken ct)
