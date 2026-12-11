@@ -6,8 +6,6 @@ services:
       POSTGRES_DB: "${POSTGRES_DB:-teamlink}"
       POSTGRES_USER: "${POSTGRES_USER:-postgres}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-postgres}"
-    ports:
-      - "${DB_HOST_PORT:-5432}:5432"
     volumes:
       - teamlink-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -26,14 +24,18 @@ services:
       - path: .env
         required: false
     environment:
-      - ConnectionStrings__DefaultConnection
-      - Auth__SigningKey
-      - ASPNETCORE_ENVIRONMENT
-    ports:
-      - "${API_HOST_PORT:-8080}:8080"
+      ConnectionStrings__DefaultConnection: "${ConnectionStrings__DefaultConnection:?ConnectionStrings__DefaultConnection must be set}"
+      Auth__SigningKey: "${Auth__SigningKey:?Auth__SigningKey must be set}"
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
 
   frontend:
@@ -51,8 +53,10 @@ services:
     ports:
       - "${FRONTEND_HOST_PORT:-3000}:80"
     depends_on:
-      - api
-      - frontend
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_started
     restart: unless-stopped
 
 volumes:
