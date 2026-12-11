@@ -19,6 +19,7 @@ type Side = 0 | 1; // 0 = left option, 1 = right option
 
 interface Options {
   selected: Side; // the option that is chosen right now
+  disabled: boolean; // ignore taps and drags, for example while a request is running
   // Called once the highlight has slid onto the other option. Pass a stable function (useCallback).
   onChange: (next: Side) => void;
 }
@@ -27,7 +28,7 @@ interface Options {
 //   1. `progress` is a number from 0 to 1 that says where the highlight is.
 //   2. `slideTo` animates `progress` to a side and then calls `onChange`.
 //   3. The drag handlers move `progress` with the finger and, on release, pick the nearer side.
-export function useSlidingSwitch({ selected, onChange }: Options) {
+export function useSlidingSwitch({ selected, disabled, onChange }: Options) {
   const [progress] = useState(() => new Animated.Value(selected));
   const dragStart = useRef(0); // where the highlight was when the finger went down
   const travel = useRef(0); // how far the highlight can move, in pixels
@@ -67,7 +68,7 @@ export function useSlidingSwitch({ selected, onChange }: Options) {
     return PanResponder.create({
       // Only take over once the finger moves sideways, so plain taps still reach the tabs.
       onMoveShouldSetPanResponder: (_, drag) =>
-        Math.abs(drag.dx) > 6 && Math.abs(drag.dx) > Math.abs(drag.dy),
+        !disabled && Math.abs(drag.dx) > 6 && Math.abs(drag.dx) > Math.abs(drag.dy),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         dragging.current = true;
@@ -83,7 +84,7 @@ export function useSlidingSwitch({ selected, onChange }: Options) {
       onPanResponderRelease: settle,
       onPanResponderTerminate: settle,
     });
-  }, [progress, slideTo]);
+  }, [disabled, progress, slideTo]);
 
   return {
     progress,
@@ -94,7 +95,7 @@ export function useSlidingSwitch({ selected, onChange }: Options) {
     },
     // For a tap on an option.
     press: (next: Side) => {
-      if (!dragging.current) slideTo(next);
+      if (!disabled && !dragging.current) slideTo(next);
     },
   };
 }

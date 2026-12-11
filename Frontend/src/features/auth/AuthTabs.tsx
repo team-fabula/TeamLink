@@ -15,7 +15,7 @@ const TABS: { mode: AuthMode; side: 0 | 1; label: string; href: Href }[] = [
 
 // The sign in / create account switch. Tap a side, or drag the highlight across and let go.
 // The sliding and dragging live in useSlidingSwitch; this file only draws the switch.
-export function AuthTabs({ mode }: { mode: AuthMode }) {
+export function AuthTabs({ mode, disabled }: { mode: AuthMode; disabled: boolean }) {
   const router = useRouter();
   const selected = mode === 'register' ? 1 : 0;
 
@@ -29,11 +29,12 @@ export function AuthTabs({ mode }: { mode: AuthMode }) {
   );
   const { progress, panHandlers, onLayout, press } = useSlidingSwitch({
     selected,
+    disabled,
     onChange: openPage,
   });
 
   return (
-    <View style={styles.track} {...panHandlers}>
+    <View style={[styles.track, disabled && styles.disabled]} {...panHandlers}>
       <View style={styles.thumbArea} onLayout={onLayout}>
         <Animated.View
           style={[
@@ -54,7 +55,8 @@ export function AuthTabs({ mode }: { mode: AuthMode }) {
           <Pressable
             key={tab.mode}
             accessibilityRole="tab"
-            accessibilityState={{ selected: tab.side === selected }}
+            accessibilityState={{ selected: tab.side === selected, disabled }}
+            disabled={disabled}
             onPress={() => press(tab.side)}
             style={styles.tab}
           >
@@ -75,6 +77,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.track,
     userSelect: 'none', // on the web a drag across the labels would otherwise select their text
   },
+  disabled: { opacity: 0.6 },
   // Same size as the area inside the track's padding, so the highlight lines up with the tabs.
   thumbArea: {
     position: 'absolute',

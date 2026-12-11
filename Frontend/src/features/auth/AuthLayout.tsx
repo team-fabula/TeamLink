@@ -8,13 +8,14 @@ import { AuthTabs, type AuthMode } from './AuthTabs';
 
 interface AuthLayoutProps {
   mode: AuthMode; // which tab is selected
+  busy?: boolean; // a request is running, so the switch is locked
   title: string;
   subtitle: string;
   children: ReactNode;
 }
 
 // Shared by login and register: one centered card with a switch between the two.
-export function AuthLayout({ mode, title, subtitle, children }: AuthLayoutProps) {
+export function AuthLayout({ mode, busy = false, title, subtitle, children }: AuthLayoutProps) {
   return (
     <View style={styles.page}>
       <AuthBackground />
@@ -24,7 +25,7 @@ export function AuthLayout({ mode, title, subtitle, children }: AuthLayoutProps)
         </Text>
 
         <View style={styles.card}>
-          <AuthTabs mode={mode} />
+          <AuthTabs mode={mode} disabled={busy} />
 
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.title}>

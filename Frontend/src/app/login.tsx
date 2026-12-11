@@ -38,7 +38,12 @@ export default function Login() {
   }
 
   return (
-    <AuthLayout mode="login" title="Welcome back" subtitle="Sign in to continue to your team.">
+    <AuthLayout
+      mode="login"
+      busy={loading}
+      title="Welcome back"
+      subtitle="Sign in to continue to your team."
+    >
       <TextField
         label="Email"
         placeholder="name@company.com"

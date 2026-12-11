@@ -53,7 +53,12 @@ export default function Register() {
   }
 
   return (
-    <AuthLayout mode="register" title="Create your account" subtitle="Join your team on TeamLink.">
+    <AuthLayout
+      mode="register"
+      busy={loading}
+      title="Create your account"
+      subtitle="Join your team on TeamLink."
+    >
       <View style={styles.row}>
         <View style={styles.half}>
           <TextField
