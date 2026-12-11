@@ -2,6 +2,9 @@
   "name": "teamlink-frontend",
   "version": "1.0.0",
   "main": "expo-router/entry",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "dependencies": {
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",

@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using Asp.Versioning;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TeamLink.Api.Common.Authentication;
+using TeamLink.Api.Common.Health;
 using TeamLink.Api.Common.Helper;
 using TeamLink.Api.Common.Middleware;
 using TeamLink.Api.Data;
@@ -100,6 +102,9 @@ public static class Extensions
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
 
+        services.AddHealthChecks()
+            .AddCheck<DatabaseHealthCheck>("database");
+
         return services;
     }
 
@@ -120,6 +125,14 @@ public static class Extensions
         app.UseMiddleware<RequestLoggingScopeMiddleware>();
         app.UseAuthorization();
         app.MapControllers();
+        app.MapHealthChecks("/health", new HealthCheckOptions
+        {
+            ResponseWriter = static (context, report) =>
+            {
+                context.Response.ContentType = "text/plain";
+                return context.Response.WriteAsync(report.Status.ToString());
+            }
+        }).AllowAnonymous();
 
         if (app.Environment.IsDevelopment())
             app.MapOpenApi().WithDocumentPerVersion().AllowAnonymous();

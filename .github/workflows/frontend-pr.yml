@@ -1,0 +1,49 @@
+name: Frontend PR Verification
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [ main, develop ]
+    paths:
+      - 'Frontend/**'
+      - '.github/workflows/frontend-pr.yml'
+
+jobs:
+  build-and-check:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: Frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ./Frontend
+        run: npm ci
+
+      - name: Lint
+        working-directory: ./Frontend
+        run: npm run lint
+
+      - name: Check code formatting
+        working-directory: ./Frontend
+        run: npm run format:check
+
+      - name: Type check
+        working-directory: ./Frontend
+        run: npm run typecheck
+
+      - name: Check vulnerable packages
+        working-directory: ./Frontend
+        run: npm audit --audit-level=high
+
+      - name: Build web app
+        working-directory: ./Frontend
+        run: npm run build:web

@@ -7,12 +7,17 @@ on:
     paths:
       - 'Backend/**'
       - 'docker-compose.yml'
+      - 'docker-compose.override.yml'
       - '.github/workflows/backend-pr.yml'
 
 jobs:
   build-and-smoke-test:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    env:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=teamlink;Username=postgres;Password=postgres"
+      Auth__SigningKey: "ci-temporary-super-secret-signing-key-at-least-32-chars"
 
     steps:
       - name: Checkout code
@@ -39,18 +44,14 @@ jobs:
         working-directory: ./Backend
         run: dotnet list TeamLink.slnx package --vulnerable --include-transitive
 
-      - name: Start services with Docker Compose (Smoke Test)
-        env:
-          ASPNETCORE_ENVIRONMENT: "Development"
-          ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=teamlink;Username=postgres;Password=postgres"
-          Auth__SigningKey: "ci-temporary-super-secret-signing-key-at-least-32-chars"
-        run: docker compose up -d --build --wait
+      - name: Start API and database with Docker Compose (Smoke Test)
+        run: docker compose up -d --build --wait api
 
-      - name: Verify API responds (Health / OpenAPI check)
+      - name: Verify API readiness
         run: |
           for i in {1..15}; do
-            if curl -f -s http://localhost:8080/openapi/v1.json > /dev/null; then
-              echo "API successfully responded"
+            if curl -f -s http://localhost:8080/health > /dev/null; then
+              echo "API and database are ready"
               exit 0
             fi
             echo "Waiting for API to respond ($i/15)..."
