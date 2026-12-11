@@ -28,27 +28,51 @@ public sealed class AuthController : ControllerBase
         _cookieService = cookieService;
     }
 
+    /// <summary>Registers a new user and creates an authenticated session.</summary>
+    /// <response code="200">The access token and user details, plus a refresh token for non-web platforms.</response>
+    /// <response code="400">The request is invalid; field-level validation errors are included (<c>VALIDATION_ERROR</c>).</response>
+    /// <response code="409">The email is already registered (<c>EMAIL_EXISTS</c>).</response>
+    /// <response code="500">An unexpected server error occurred (<c>INTERNAL_ERROR</c>).</response>
     [AllowAnonymous]
     [HttpPost("register")]
     [ProducesResponseType(typeof(TokenResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiValidationProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<TokenResponse>> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
         var result = await _authService.RegisterAsync(request, ct);
         return RespondWithAuthResult(result);
     }
 
+    /// <summary>Authenticates a user and creates a session.</summary>
+    /// <response code="200">The access token and user details, plus a refresh token for non-web platforms.</response>
+    /// <response code="400">The request is invalid; field-level validation errors are included (<c>VALIDATION_ERROR</c>).</response>
+    /// <response code="401">The credentials are invalid or the account is locked (<c>INVALID_CREDENTIALS</c>).</response>
+    /// <response code="500">An unexpected server error occurred (<c>INTERNAL_ERROR</c>).</response>
     [AllowAnonymous]
     [HttpPost("login")]
     [ProducesResponseType(typeof(TokenResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiValidationProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<TokenResponse>> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var result = await _authService.LoginAsync(request, ct);
         return RespondWithAuthResult(result);
     }
 
+    /// <summary>Rotates the current refresh token and issues a new access token.</summary>
+    /// <response code="200">The refreshed access token and user details, plus a refresh token for non-web platforms.</response>
+    /// <response code="400">The request is invalid; field-level validation errors are included (<c>VALIDATION_ERROR</c>).</response>
+    /// <response code="401">The refresh token is missing, invalid, expired, or revoked (<c>INVALID_TOKEN</c>).</response>
+    /// <response code="500">An unexpected server error occurred (<c>INTERNAL_ERROR</c>).</response>
     [AllowAnonymous]
     [HttpPost("refresh")]
     [ProducesResponseType(typeof(TokenResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiValidationProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<ActionResult<TokenResponse>> Refresh(CancellationToken ct, [FromBody] RefreshRequest? request = null)
     {
         var refreshToken = _cookieService.GetRefreshToken(Request) ?? request?.RefreshToken;
@@ -56,8 +80,14 @@ public sealed class AuthController : ControllerBase
         return RespondWithAuthResult(result);
     }
 
+    /// <summary>Ends the current session and clears the refresh-token cookie.</summary>
+    /// <response code="204">The session was ended.</response>
+    /// <response code="401">The authentication token is missing or invalid.</response>
+    /// <response code="500">An unexpected server error occurred (<c>INTERNAL_ERROR</c>).</response>
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         var (userId, sessionId) = User.GetSessionInfo();
