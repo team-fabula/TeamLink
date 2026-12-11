@@ -82,7 +82,7 @@ public sealed class AuthController : ControllerBase
 
     /// <summary>Ends the current session and clears the refresh-token cookie.</summary>
     /// <response code="204">The session was ended.</response>
-    /// <response code="401">The authentication token is missing or invalid.</response>
+    /// <response code="401">Authentication is missing or invalid (<c>UNAUTHORIZED</c> or <c>INVALID_TOKEN</c>).</response>
     /// <response code="500">An unexpected server error occurred (<c>INTERNAL_ERROR</c>).</response>
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

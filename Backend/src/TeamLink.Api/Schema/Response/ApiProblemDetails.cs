@@ -26,7 +26,7 @@ public class ApiProblemDetails
     public string Code { get; set; } = string.Empty;
 }
 
-/// <summary>Problem details returned when request validation fails.</summary>
+/// <summary>Problem details returned when request validation fails. Returned only when <c>VALIDATION_ERROR</c> is the error code.</summary>
 public sealed class ApiValidationProblemDetails : ApiProblemDetails
 {
     /// <summary>Validation errors grouped by request field.</summary>
