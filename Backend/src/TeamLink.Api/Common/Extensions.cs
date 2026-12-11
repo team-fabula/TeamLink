@@ -132,7 +132,7 @@ public static class Extensions
                 context.Response.ContentType = "text/plain";
                 return context.Response.WriteAsync(report.Status.ToString());
             }
-        });
+        }).AllowAnonymous();
 
         if (app.Environment.IsDevelopment())
             app.MapOpenApi().WithDocumentPerVersion().AllowAnonymous();

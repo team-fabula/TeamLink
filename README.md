@@ -53,6 +53,8 @@ docker compose up -d --build --no-deps COMPONENT_NAME [ANOTHER_COMPONENT_NAME ..
 
 `--no-deps` prevents starting the dependencies of the specified service. If you want to start a service and its dependencies (e.g., `api` will start `db`), omit `--no-deps`.
 
+Only if needed, add `-f docker-compose.yml` to the command to run in production mode (without development override). Running production mode containers individually could not work as expected.
+
 View logs or stop just one service:
 ```powershell
 docker compose logs -f COMPONENT_NAME
