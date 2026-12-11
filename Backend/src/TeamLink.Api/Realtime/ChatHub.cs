@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.SignalR;
 using TeamLink.Api.Realtime.Service;
 using TeamLink.Api.Common.Authentication;
+using TeamLink.Api.Schema.Response;
+using TeamLink.Api.Service;
 using Microsoft.AspNetCore.Authorization;
 
 namespace TeamLink.Api.Realtime;
@@ -9,10 +11,12 @@ namespace TeamLink.Api.Realtime;
 public sealed class ChatHub : Hub<IChatClient>
 {
     private readonly IConnectionRegistry _connectionRegistry;
+    private readonly IConversationService _conversationService;
 
-    public ChatHub(IConnectionRegistry connectionRegistry)
+    public ChatHub(IConnectionRegistry connectionRegistry, IConversationService conversationService)
     {
         _connectionRegistry = connectionRegistry;
+        _conversationService = conversationService;
     }
 
     public static string UserGroup(Guid userId) => $"user:{userId}";
@@ -35,10 +39,28 @@ public sealed class ChatHub : Hub<IChatClient>
         await base.OnDisconnectedAsync(exception);
     }
 
-    public Task Typing(Guid conversationId)
+    public async Task Typing(Guid conversationId)
     {
         var (userId, _) = Context.User!.GetSessionInfo();
-        // TODO: Typing indicator logic to be implemented.
-        return Task.CompletedTask;
+        var participants = await _conversationService.GetParticipantsAsync(
+            userId, conversationId, Context.ConnectionAborted);
+        var groups = participants
+            .Where(participant => participant.UserId != userId)
+            .Select(participant => UserGroup(participant.UserId))
+            .Distinct()
+            .ToList();
+
+        if (groups.Count == 0)
+            return;
+
+        var envelope = new EventEnvelope(
+            EventId: Guid.NewGuid(),
+            Type: "Typing",
+            Version: 1,
+            ConversationId: conversationId,
+            OccurredAt: DateTime.UtcNow,
+            Payload: new TypingPayload(userId));
+
+        await Clients.Groups(groups).ReceiveEvent(envelope);
     }
 }

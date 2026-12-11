@@ -14,3 +14,4 @@ public sealed record ParticipantChangedPayload(Guid ActorId, Guid ParticipantId)
 public sealed record ParticipantRoleChangedPayload(Guid ActorId, Guid ParticipantId, ConversationParticipantRole NewRole);
 public sealed record NotificationCreatedPayload(string Notification);
 public sealed record PresenceChangedPayload(Guid UserId, bool IsOnline, DateTime? LastSeenAt);
+public sealed record TypingPayload(Guid UserId);
