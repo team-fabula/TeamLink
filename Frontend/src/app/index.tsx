@@ -1,10 +1,11 @@
-import { Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
 
-// Placeholder screen. Replace with the real entry point (redirect to login / conversations).
+import { useSession } from '@/features/auth/useSession';
+
+// Start page: signed-in visitors go to /home, everyone else to sign in.
 export default function Index() {
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>TeamLink</Text>
-    </View>
-  );
+  const session = useSession();
+
+  if (session === 'checking') return null; // the page background shows while we ask the server
+  return <Redirect href={session === 'signedIn' ? '/home' : '/login'} />;
 }
