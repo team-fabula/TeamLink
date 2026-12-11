@@ -1,6 +1,11 @@
 import { Redirect } from 'expo-router';
 
-// Everyone starts at sign in for now. Logged-in users will get their own home page later.
+import { useSession } from '@/features/auth/useSession';
+
+// Start page: signed-in visitors go to /home, everyone else to sign in.
 export default function Index() {
-  return <Redirect href="/login" />;
+  const session = useSession();
+
+  if (session === 'checking') return null; // the page background shows while we ask the server
+  return <Redirect href={session === 'signedIn' ? '/home' : '/login'} />;
 }

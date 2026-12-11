@@ -23,6 +23,10 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+export function hasAccessToken() {
+  return accessToken !== null;
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
