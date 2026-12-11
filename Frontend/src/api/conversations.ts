@@ -7,3 +7,7 @@ export function createPrivateConversation(userId: string) {
     body: { userId },
   });
 }
+
+export function getConversations() {
+  return request<Conversation[]>('/Conversation');
+}

@@ -1,9 +1,9 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, ActivityIndicator, Modal, ScrollView } from 'react-native';
 
 import { logout } from '@/api/auth';
-import { createPrivateConversation } from '@/api/conversations';
+import { createPrivateConversation, getConversations } from '@/api/conversations';
 import { searchUsers } from '@/api/users';
 import type { Conversation, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
@@ -22,11 +22,27 @@ export default function Home() {
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [loadingConversations, setLoadingConversations] = useState(true);
+  const [conversationError, setConversationError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [creatingUserId, setCreatingUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
+
+  useEffect(() => {
+    if (session !== 'signedIn') return;
+
+    getConversations()
+      .then(setConversations)
+      .catch((cause: unknown) => {
+        setConversationError(
+          cause instanceof Error ? cause.message : 'Could not load conversations.',
+        );
+      })
+      .finally(() => setLoadingConversations(false));
+  }, [session]);
 
   async function signOut() {
     await logout().catch(() => {});
@@ -66,6 +82,11 @@ export default function Home() {
     try {
       const conversation = await createPrivateConversation(user.id);
       setSelectedConversation(conversation);
+      setConversations((current) => [
+        conversation,
+        ...current.filter((item) => item.id !== conversation.id),
+      ]);
+      setConversationError(null);
       setCreateOpen(false);
       setShowThread(true);
     } catch (cause) {
@@ -91,11 +112,53 @@ export default function Home() {
               <Button title="Sign out" onPress={signOut} />
             </View>
           </View>
-          <View style={styles.emptyList}>
-            <Text style={styles.emptyTitle}>No conversation open</Text>
-            <Text style={styles.muted}>Start a private chat with someone on TeamLink.</Text>
+          <View style={styles.newConversationButton}>
             <Button title="Start a conversation" onPress={openCreateDialog} />
           </View>
+          <ScrollView style={styles.conversationList}>
+            {loadingConversations ? (
+              <View style={styles.listStatus}>
+                <ActivityIndicator color={colors.textMuted} />
+                <Text style={styles.muted}>Loading conversations...</Text>
+              </View>
+            ) : conversationError ? (
+              <Text style={styles.listError}>{conversationError}</Text>
+            ) : conversations.length === 0 ? (
+              <View style={styles.emptyList}>
+                <Text style={styles.emptyTitle}>No conversations yet</Text>
+                <Text style={styles.muted}>Your chats will show up here.</Text>
+              </View>
+            ) : (
+              conversations.map((conversation) => (
+                <Pressable
+                  key={conversation.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setSelectedConversation(conversation);
+                    setShowThread(true);
+                  }}
+                  style={[
+                    styles.conversation,
+                    selectedConversation?.id === conversation.id && styles.selectedConversation,
+                  ]}
+                >
+                  <View style={styles.conversationText}>
+                    <Text numberOfLines={1} style={styles.conversationName}>
+                      {conversation.name ?? 'Conversation'}
+                    </Text>
+                    <Text numberOfLines={1} style={styles.preview}>
+                      {conversation.lastMessage?.content ?? 'No messages yet'}
+                    </Text>
+                  </View>
+                  {conversation.unreadCount > 0 && (
+                    <View style={styles.unreadBadge}>
+                      <Text style={styles.unreadText}>{conversation.unreadCount}</Text>
+                    </View>
+                  )}
+                </Pressable>
+              ))
+            )}
+          </ScrollView>
         </View>
 
         <View style={[styles.thread, isCompact && !showThread && styles.hidden, isCompact && showThread && styles.fullPane]}>
@@ -111,11 +174,6 @@ export default function Home() {
                 ? 'Conversation opened. The messages will appear here.'
                 : 'Start a conversation to open it here.'}
             </Text>
-            {!selectedConversation && (
-              <View style={styles.threadAction}>
-                <Button title="Start a conversation" onPress={openCreateDialog} />
-              </View>
-            )}
           </View>
         </View>
       </View>
@@ -211,8 +269,40 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '800' },
   muted: { color: colors.textMuted, fontSize: fontSize.md },
   signOut: { width: 100 },
+  newConversationButton: {
+    padding: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  conversationList: { flex: 1 },
+  listStatus: { alignItems: 'center', padding: spacing.lg, gap: spacing.sm },
+  listError: { color: colors.error, padding: spacing.lg, fontSize: fontSize.md },
   emptyList: { padding: spacing.lg, gap: spacing.md },
   emptyTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: '700' },
+  conversation: {
+    minHeight: 76,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  selectedConversation: { backgroundColor: colors.hover },
+  conversationText: { flex: 1, gap: spacing.xs },
+  conversationName: { color: colors.text, fontSize: fontSize.md, fontWeight: '700' },
+  preview: { color: colors.textMuted, fontSize: fontSize.sm },
+  unreadBadge: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.lg,
+    backgroundColor: colors.accent,
+  },
+  unreadText: { color: colors.onAccent, fontSize: fontSize.sm, fontWeight: '700' },
   thread: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
   emptyThread: { alignItems: 'center', gap: spacing.md },
   threadTitle: { color: colors.text, fontSize: fontSize.xl, fontWeight: '800', textAlign: 'center' },

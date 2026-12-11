@@ -34,6 +34,8 @@ export interface RegisterRequest extends LoginRequest {
 export interface Conversation {
   id: string;
   name: string | null;
+  lastMessage: { content: string | null } | null;
+  unreadCount: number;
 }
 
 export interface PublicUser {
