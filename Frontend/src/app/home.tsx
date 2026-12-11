@@ -1,9 +1,14 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, ActivityIndicator, Modal, ScrollView } from 'react-native';
 
 import { logout } from '@/api/auth';
+import { createPrivateConversation } from '@/api/conversations';
+import { searchUsers } from '@/api/users';
+import type { Conversation, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
+import { FormError } from '@/components/FormError';
+import { TextField } from '@/components/TextField';
 import { useSession } from '@/features/auth/useSession';
 import { colors, fontSize, radius, spacing } from '@/theme';
 
@@ -12,12 +17,62 @@ export default function Home() {
   const session = useSession();
   const { width } = useWindowDimensions();
   const [showThread, setShowThread] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [users, setUsers] = useState<PublicUser[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [creatingUserId, setCreatingUserId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const isCompact = width < 760;
+  const creating = creatingUserId !== null;
 
   async function signOut() {
-    // logout() forgets the token locally even if the server call fails.
     await logout().catch(() => {});
     router.replace('/login');
+  }
+
+  function openCreateDialog() {
+    setQuery('');
+    setUsers([]);
+    setHasSearched(false);
+    setError(null);
+    setCreateOpen(true);
+  }
+
+  async function findUsers() {
+    const trimmedQuery = query.trim();
+    if (!trimmedQuery) {
+      setError('Enter a name to search.');
+      return;
+    }
+
+    setSearching(true);
+    setError(null);
+    try {
+      setUsers(await searchUsers(trimmedQuery));
+      setHasSearched(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not search users.');
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function startConversation(user: PublicUser) {
+    setCreatingUserId(user.id);
+    setError(null);
+    try {
+      const conversation = await createPrivateConversation(user.id);
+      setSelectedConversation(conversation);
+      setCreateOpen(false);
+      setShowThread(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not open the conversation.');
+    } finally {
+      setCreatingUserId(null);
+    }
   }
 
   if (session === 'checking') return null;
@@ -37,14 +92,10 @@ export default function Home() {
             </View>
           </View>
           <View style={styles.emptyList}>
-            <Text style={styles.emptyTitle}>No conversations yet</Text>
-            <Text style={styles.muted}>Your chats will show up here.</Text>
+            <Text style={styles.emptyTitle}>No conversation open</Text>
+            <Text style={styles.muted}>Start a private chat with someone on TeamLink.</Text>
+            <Button title="Start a conversation" onPress={openCreateDialog} />
           </View>
-          {isCompact && (
-            <Pressable onPress={() => setShowThread(true)} accessibilityRole="button" style={styles.mobileSwitch}>
-              <Text style={styles.backText}>Open conversation view</Text>
-            </Pressable>
-          )}
         </View>
 
         <View style={[styles.thread, isCompact && !showThread && styles.hidden, isCompact && showThread && styles.fullPane]}>
@@ -54,11 +105,81 @@ export default function Home() {
             </Pressable>
           )}
           <View style={styles.emptyThread}>
-            <Text style={styles.threadTitle}>Your messages</Text>
-            <Text style={styles.muted}>Choose a conversation to see your messages.</Text>
+            <Text style={styles.threadTitle}>{selectedConversation?.name ?? 'Your messages'}</Text>
+            <Text style={styles.muted}>
+              {selectedConversation
+                ? 'Conversation opened. The messages will appear here.'
+                : 'Start a conversation to open it here.'}
+            </Text>
+            {!selectedConversation && (
+              <View style={styles.threadAction}>
+                <Button title="Start a conversation" onPress={openCreateDialog} />
+              </View>
+            )}
           </View>
         </View>
       </View>
+
+      <Modal
+        visible={createOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCreateOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.dialog}>
+            <Text style={styles.dialogTitle}>Start a conversation</Text>
+            <Text style={styles.muted}>Search by name, then choose a person.</Text>
+            <TextField
+              label="Find someone"
+              placeholder="Name"
+              value={query}
+              onChangeText={(value) => {
+                setQuery(value);
+                setUsers([]);
+                setHasSearched(false);
+                setError(null);
+              }}
+              onSubmitEditing={findUsers}
+              returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <Button title="Search" onPress={findUsers} loading={searching} />
+            <FormError message={error ?? undefined} />
+            {users.length > 0 ? (
+              <ScrollView style={styles.results}>
+                {users.map((user) => (
+                  <Pressable
+                    key={user.id}
+                    disabled={creating}
+                    accessibilityRole="button"
+                    onPress={() => startConversation(user)}
+                    style={styles.userResult}
+                  >
+                    <Text style={styles.userName}>
+                      {user.firstName} {user.lastName}
+                    </Text>
+                    {creatingUserId === user.id ? (
+                      <ActivityIndicator color={colors.textMuted} />
+                    ) : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : hasSearched && !searching && query.trim() && !error ? (
+              <Text style={styles.muted}>No people found. Try another name.</Text>
+            ) : null}
+            <Pressable
+              onPress={() => setCreateOpen(false)}
+              accessibilityRole="button"
+              disabled={creating}
+              style={styles.cancel}
+            >
+              <Text style={styles.backText}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -90,14 +211,44 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '800' },
   muted: { color: colors.textMuted, fontSize: fontSize.md },
   signOut: { width: 100 },
-  emptyList: { padding: spacing.lg, gap: spacing.xs },
+  emptyList: { padding: spacing.lg, gap: spacing.md },
   emptyTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: '700' },
   thread: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
-  emptyThread: { alignItems: 'center', gap: spacing.sm },
+  emptyThread: { alignItems: 'center', gap: spacing.md },
   threadTitle: { color: colors.text, fontSize: fontSize.xl, fontWeight: '800', textAlign: 'center' },
   back: { position: 'absolute', top: spacing.md, left: spacing.md, padding: spacing.sm },
   backText: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
-  mobileSwitch: { marginTop: spacing.lg, padding: spacing.sm },
   hidden: { display: 'none' },
   fullPane: { flex: 1, width: '100%', borderRightWidth: 0 },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.md,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+  },
+  dialog: {
+    width: '100%',
+    maxWidth: 520,
+    maxHeight: '90%',
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  dialogTitle: { color: colors.text, fontSize: fontSize.lg, fontWeight: '800' },
+  results: { maxHeight: 280 },
+  userResult: {
+    minHeight: 52,
+    paddingHorizontal: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  userName: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
+  cancel: { alignSelf: 'flex-end', padding: spacing.sm },
 });

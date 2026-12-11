@@ -30,3 +30,16 @@ export interface RegisterRequest extends LoginRequest {
   lastName: string;
   confirmPassword: string;
 }
+
+export interface Conversation {
+  id: string;
+  name: string | null;
+}
+
+export interface PublicUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl: string | null;
+  bio: string | null;
+}
