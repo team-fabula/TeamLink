@@ -7,6 +7,7 @@ namespace TeamLink.Api.Model;
 
 [Table("Conversations")]
 [Index(nameof(LastMessageAt))]
+[Index(nameof(PrivatePairKey), IsUnique = true)]
 public sealed class Conversation
 {
     [Key]
@@ -18,6 +19,9 @@ public sealed class Conversation
     public Guid? CreatedById { get; set; }
     public DateTime? LastMessageAt { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    [MaxLength(73)]
+    public string? PrivatePairKey { get; set; }
 
     [ForeignKey(nameof(CreatedById))]
     [InverseProperty(nameof(User.CreatedConversations))]
@@ -34,4 +38,7 @@ public sealed class Conversation
 
     [InverseProperty(nameof(Notification.Conversation))]
     public ICollection<Notification> Notifications { get; } = [];
+
+    public static string BuildPrivatePairKey(Guid userA, Guid userB)
+        => userA.CompareTo(userB) < 0 ? $"{userA}:{userB}" : $"{userB}:{userA}";
 }

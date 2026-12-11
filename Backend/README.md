@@ -22,6 +22,10 @@ dotnet build
 dotnet run
 ```
 
+## Logging
+
+The API writes production logs as JSON to the container console (stdout/stderr), with UTC timestamps and request scopes. In Development, it writes readable single-line console and IDE debug output.
+
 ## Migrations and database
 
 Set `ConnectionStrings__DefaultConnection` in the .env file or in the current PowerShell session before running the application.

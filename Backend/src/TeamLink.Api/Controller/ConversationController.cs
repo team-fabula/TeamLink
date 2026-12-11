@@ -16,10 +16,108 @@ namespace TeamLink.Api.Controller;
 public sealed class ConversationController : ControllerBase
 {
     private readonly IMessageService _messageService;
+    private readonly IConversationService _conversationService;
 
-    public ConversationController(IMessageService messageService)
+    public ConversationController(IMessageService messageService, IConversationService conversationService)
     {
         _messageService = messageService;
+        _conversationService = conversationService;
+    }
+
+    // GET api/v1/Conversation
+    [HttpGet]
+    [ProducesResponseType(typeof(IEnumerable<ConversationResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<ConversationResponse>>> GetList(CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.GetListAsync(userId, ct);
+        return Ok(result);
+    }
+
+    // POST api/v1/Conversation/private
+    [HttpPost("private")]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status201Created)]
+    public async Task<ActionResult<ConversationResponse>> CreatePrivate(
+        [FromBody] CreatePrivateConversationRequest request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var (result, created) = await _conversationService.CreatePrivateAsync(userId, request, ct);
+        return StatusCode(created ? StatusCodes.Status201Created : StatusCodes.Status200OK, result);
+    }
+
+    // POST api/v1/Conversation/group
+    [HttpPost("group")]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status201Created)]
+    public async Task<ActionResult<ConversationResponse>> CreateGroup(
+        [FromBody] CreateGroupConversationRequest request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.CreateGroupAsync(userId, request, ct);
+        return StatusCode(StatusCodes.Status201Created, result);
+    }
+
+    // DELETE api/v1/Conversation/{conversationId}/participants/{userId}
+    [HttpDelete("{conversationId:guid}/participants/{userId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RemoveParticipant(Guid conversationId, Guid userId, CancellationToken ct)
+    {
+        var (actorId, _) = User.GetSessionInfo();
+        await _conversationService.RemoveParticipantAsync(actorId, conversationId, userId, ct);
+        return NoContent();
+    }
+
+    // POST api/v1/Conversation/{conversationId}/leave
+    [HttpPost("{conversationId:guid}/leave")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Leave(Guid conversationId, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        await _conversationService.LeaveAsync(userId, conversationId, ct);
+        return NoContent();
+    }
+
+    // PUT api/v1/Conversation/{conversationId}/participants/{userId}/role
+    [HttpPut("{conversationId:guid}/participants/{userId:guid}/role")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetParticipantRole(Guid conversationId, Guid userId,
+        [FromBody] SetParticipantRoleRequest request, CancellationToken ct)
+    {
+        var (actorId, _) = User.GetSessionInfo();
+        await _conversationService.SetParticipantRoleAsync(actorId, conversationId, userId, request.Role!.Value, ct);
+        return NoContent();
+    }
+
+    // GET api/v1/Conversation/{conversationId}
+    [HttpGet("{conversationId:guid}")]
+    [ProducesResponseType(typeof(ConversationResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ConversationResponse>> Get(Guid conversationId, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.GetAsync(userId, conversationId, ct);
+        return Ok(result);
+    }
+
+    // GET api/v1/Conversation/{conversationId}/participants
+    [HttpGet("{conversationId:guid}/participants")]
+    [ProducesResponseType(typeof(IEnumerable<ParticipantResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<ParticipantResponse>>> GetParticipants(
+        Guid conversationId, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.GetParticipantsAsync(userId, conversationId, ct);
+        return Ok(result);
+    }
+
+    // POST api/v1/Conversation/{conversationId}/participants
+    [HttpPost("{conversationId:guid}/participants")]
+    [ProducesResponseType(typeof(IEnumerable<Guid>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<Guid>>> AddParticipants(
+        Guid conversationId, [FromBody] AddParticipantsRequest request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        var result = await _conversationService.AddParticipantsAsync(userId, conversationId, request, ct);
+        return Ok(result);
     }
 
     // POST api/v1/Conversation/{conversationId}/message
