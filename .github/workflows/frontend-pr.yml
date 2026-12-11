@@ -32,6 +32,10 @@ jobs:
         working-directory: ./Frontend
         run: npm run lint
 
+      - name: Check code formatting
+        working-directory: ./Frontend
+        run: npm run format:check
+
       - name: Type check
         working-directory: ./Frontend
         run: npm run typecheck

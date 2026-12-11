@@ -26,7 +26,7 @@ services:
     environment:
       ConnectionStrings__DefaultConnection: "${ConnectionStrings__DefaultConnection:?ConnectionStrings__DefaultConnection must be set}"
       Auth__SigningKey: "${Auth__SigningKey:?Auth__SigningKey must be set}"
-      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Production}"
+      ASPNETCORE_ENVIRONMENT: "Production"
     depends_on:
       db:
         condition: service_healthy
