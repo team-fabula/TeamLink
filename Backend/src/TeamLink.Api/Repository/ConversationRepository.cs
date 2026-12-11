@@ -96,6 +96,15 @@ public sealed class ConversationRepository : IConversationRepository
             .SingleOrDefaultAsync(ct);
     }
 
+    public async Task<IReadOnlyCollection<Guid>> GetActiveParticipantIdsAsync(Guid conversationId, CancellationToken ct)
+    {
+        return await _db.ConversationParticipants
+            .AsNoTracking()
+            .Where(p => p.ConversationId == conversationId && p.LeftAt == null)
+            .Select(p => p.UserId)
+            .ToListAsync(ct);
+    }
+
     public Task<List<ConversationParticipant>> GetActiveParticipantsAsync(Guid conversationId, CancellationToken ct)
     {
         return _db.ConversationParticipants

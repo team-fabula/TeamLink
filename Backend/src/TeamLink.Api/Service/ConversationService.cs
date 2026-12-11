@@ -256,6 +256,11 @@ public sealed class ConversationService : IConversationService
         return await _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
     }
 
+    public Task<IReadOnlyCollection<Guid>> GetActiveParticipantIdsAsync(Guid conversationId, CancellationToken ct)
+    {
+        return _repository.GetActiveParticipantIdsAsync(conversationId, ct);
+    }
+
     public async Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
         _ = await GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);

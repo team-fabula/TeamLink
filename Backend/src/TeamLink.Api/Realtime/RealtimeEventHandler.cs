@@ -43,7 +43,7 @@ public sealed class RealtimeEventHandler : IEventHandler
             return;
         }
 
-        var groups = deliverable.RecipientIds.Distinct().Select(ChatHub.UserGroup).ToList();
+        var groups = deliverable.RecipientIds.Distinct().Select(RealtimeNames.UserGroup).ToList();
         if (groups.Count > 0)
         {
             await _hubContext.Clients.Groups(groups).ReceiveEvent(envelope);
