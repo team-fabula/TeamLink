@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { Conversation, Message, MessagePage } from './types';
+import type { Conversation, Message, MessagePage, Participant } from './types';
 
 export function createPrivateConversation(userId: string) {
   return request<Conversation>('/Conversation/private', {
@@ -21,4 +21,8 @@ export function sendMessage(conversationId: string, content: string) {
     method: 'POST',
     body: { content },
   });
+}
+
+export function getConversationParticipants(conversationId: string) {
+  return request<Participant[]>(`/Conversation/${conversationId}/participants`);
 }

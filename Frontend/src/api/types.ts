@@ -52,6 +52,12 @@ export interface MessagePage {
   nextBeforeId: string | null;
 }
 
+export interface Participant {
+  userId: string;
+  firstName: string;
+  lastName: string;
+}
+
 export interface PublicUser {
   id: string;
   firstName: string;

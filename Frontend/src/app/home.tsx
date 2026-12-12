@@ -16,6 +16,7 @@ import { logout } from '@/api/auth';
 import {
   createPrivateConversation,
   getConversations,
+  getConversationParticipants,
   getMessageHistory,
   sendMessage,
 } from '@/api/conversations';
@@ -38,6 +39,7 @@ export default function Home() {
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [participantNames, setParticipantNames] = useState<Record<string, string>>({});
   const [messageListReady, setMessageListReady] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [messageError, setMessageError] = useState<string | null>(null);
@@ -91,6 +93,22 @@ export default function Home() {
       .finally(() => {
         if (!cancelled) setLoadingMessages(false);
       });
+    getConversationParticipants(activeConversationId)
+      .then((participants) => {
+        if (!cancelled) {
+          setParticipantNames(
+            Object.fromEntries(
+              participants.map((participant) => [
+                participant.userId,
+                `${participant.firstName} ${participant.lastName}`,
+              ]),
+            ),
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setParticipantNames({});
+      });
 
     return () => {
       cancelled = true;
@@ -100,6 +118,7 @@ export default function Home() {
   function openConversation(conversation: Conversation) {
     if (selectedConversation?.id !== conversation.id) {
       setMessages([]);
+      setParticipantNames({});
       setLoadingMessages(true);
       setMessageError(null);
       setMessageListReady(false);
@@ -311,6 +330,10 @@ export default function Home() {
             >
               {messages.map((message) => {
                 const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
+                const senderName =
+                  currentUserId !== null && !isOwnMessage && message.senderId
+                    ? participantNames[message.senderId]
+                    : null;
                 return (
                   <View
                     key={message.id}
@@ -319,6 +342,7 @@ export default function Home() {
                       isOwnMessage ? styles.ownMessage : styles.otherMessage,
                     ]}
                   >
+                    {senderName && <Text style={styles.senderName}>{senderName}</Text>}
                     <Text style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}>
                       {message.isDeleted ? 'This message was deleted.' : message.content}
                     </Text>
@@ -522,6 +546,7 @@ const styles = StyleSheet.create({
   otherMessage: { alignSelf: 'flex-start' },
   ownMessageText: { color: colors.onAccent },
   messageContent: { color: colors.text, fontSize: fontSize.md },
+  senderName: { color: colors.textMuted, fontSize: fontSize.sm, fontWeight: '700' },
   messageTime: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'right' },
   composer: {
     paddingTop: spacing.md,
