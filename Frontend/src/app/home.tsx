@@ -67,18 +67,9 @@ export default function Home() {
   }, [session]);
 
   useEffect(() => {
-    if (!activeConversationId) {
-      setMessages([]);
-      setLoadingMessages(false);
-      return;
-    }
+    if (!activeConversationId) return;
 
     let cancelled = false;
-    setMessages([]);
-    setLoadingMessages(true);
-    setMessageError(null);
-    setDraft('');
-    setSendError(null);
     getMessageHistory(activeConversationId)
       .then((page) => {
         if (!cancelled) setMessages([...page.items].reverse());
@@ -96,6 +87,17 @@ export default function Home() {
       cancelled = true;
     };
   }, [activeConversationId]);
+
+  function openConversation(conversation: Conversation) {
+    if (selectedConversation?.id !== conversation.id) {
+      setMessages([]);
+      setLoadingMessages(true);
+      setMessageError(null);
+      setDraft('');
+      setSendError(null);
+    }
+    setSelectedConversation(conversation);
+  }
 
   async function signOut() {
     await logout().catch(() => {});
@@ -134,7 +136,7 @@ export default function Home() {
     setError(null);
     try {
       const conversation = await createPrivateConversation(user.id);
-      setSelectedConversation(conversation);
+      openConversation(conversation);
       setConversations((current) => [
         conversation,
         ...current.filter((item) => item.id !== conversation.id),
@@ -222,7 +224,7 @@ export default function Home() {
                   accessibilityRole="button"
                   disabled={sending}
                   onPress={() => {
-                    setSelectedConversation(conversation);
+                    openConversation(conversation);
                     setShowThread(true);
                   }}
                   style={[
