@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   useWindowDimensions,
+  type ScrollViewInstance,
   View,
 } from 'react-native';
 
@@ -54,7 +55,7 @@ export default function Home() {
   const [searching, setSearching] = useState(false);
   const [creatingUserId, setCreatingUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const messageScrollRef = useRef<ScrollView | null>(null);
+  const messageScrollRef = useRef<ScrollViewInstance | null>(null);
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
   const activeConversationId = selectedConversation?.id ?? null;
