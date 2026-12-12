@@ -38,6 +38,19 @@ export interface Conversation {
   unreadCount: number;
 }
 
+export interface Message {
+  id: string;
+  content: string | null;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
+export interface MessagePage {
+  items: Message[];
+  nextBeforeCreatedAt: string | null;
+  nextBeforeId: string | null;
+}
+
 export interface PublicUser {
   id: string;
   firstName: string;

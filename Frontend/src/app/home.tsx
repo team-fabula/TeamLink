@@ -1,11 +1,26 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View, ActivityIndicator, Modal, ScrollView } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { logout } from '@/api/auth';
-import { createPrivateConversation, getConversations } from '@/api/conversations';
+import {
+  createPrivateConversation,
+  getConversations,
+  getMessageHistory,
+  sendMessage,
+} from '@/api/conversations';
 import { searchUsers } from '@/api/users';
-import type { Conversation, PublicUser } from '@/api/types';
+import type { Conversation, Message, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
 import { FormError } from '@/components/FormError';
 import { TextField } from '@/components/TextField';
@@ -22,6 +37,12 @@ export default function Home() {
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [messageError, setMessageError] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [conversationError, setConversationError] = useState<string | null>(null);
@@ -30,6 +51,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
+  const activeConversationId = selectedConversation?.id ?? null;
 
   useEffect(() => {
     if (session !== 'signedIn') return;
@@ -43,6 +65,37 @@ export default function Home() {
       })
       .finally(() => setLoadingConversations(false));
   }, [session]);
+
+  useEffect(() => {
+    if (!activeConversationId) {
+      setMessages([]);
+      setLoadingMessages(false);
+      return;
+    }
+
+    let cancelled = false;
+    setMessages([]);
+    setLoadingMessages(true);
+    setMessageError(null);
+    setDraft('');
+    setSendError(null);
+    getMessageHistory(activeConversationId)
+      .then((page) => {
+        if (!cancelled) setMessages([...page.items].reverse());
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setMessageError(cause instanceof Error ? cause.message : 'Could not load messages.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMessages(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConversationId]);
 
   async function signOut() {
     await logout().catch(() => {});
@@ -96,13 +149,47 @@ export default function Home() {
     }
   }
 
+  async function sendCurrentMessage() {
+    const content = draft.trim();
+    if (!activeConversationId || !selectedConversation || !content || sending) return;
+
+    setSending(true);
+    setSendError(null);
+    try {
+      const message = await sendMessage(activeConversationId, content);
+      setMessages((current) => [...current, message].slice(-50));
+      setMessageError(null);
+      const updatedConversation = {
+        ...selectedConversation,
+        lastMessage: { content: message.content },
+        unreadCount: 0,
+      };
+      setSelectedConversation(updatedConversation);
+      setConversations((current) => [
+        updatedConversation,
+        ...current.filter((item) => item.id !== updatedConversation.id),
+      ]);
+      setDraft((current) => (current === draft ? '' : current));
+    } catch (cause) {
+      setSendError(cause instanceof Error ? cause.message : 'Could not send the message.');
+    } finally {
+      setSending(false);
+    }
+  }
+
   if (session === 'checking') return null;
   if (session === 'signedOut') return <Redirect href="/login" />;
 
   return (
     <View style={styles.page}>
       <View style={styles.workspace}>
-        <View style={[styles.sidebar, isCompact && !showThread && styles.fullPane, isCompact && showThread && styles.hidden]}>
+        <View
+          style={[
+            styles.sidebar,
+            isCompact && !showThread && styles.fullPane,
+            isCompact && showThread && styles.hidden,
+          ]}
+        >
           <View style={styles.sidebarHeader}>
             <View>
               <Text style={styles.title}>Messages</Text>
@@ -113,7 +200,7 @@ export default function Home() {
             </View>
           </View>
           <View style={styles.newConversationButton}>
-            <Button title="Start a conversation" onPress={openCreateDialog} />
+            <Button title="Start a conversation" onPress={openCreateDialog} disabled={sending} />
           </View>
           <ScrollView style={styles.conversationList}>
             {loadingConversations ? (
@@ -133,6 +220,7 @@ export default function Home() {
                 <Pressable
                   key={conversation.id}
                   accessibilityRole="button"
+                  disabled={sending}
                   onPress={() => {
                     setSelectedConversation(conversation);
                     setShowThread(true);
@@ -161,20 +249,89 @@ export default function Home() {
           </ScrollView>
         </View>
 
-        <View style={[styles.thread, isCompact && !showThread && styles.hidden, isCompact && showThread && styles.fullPane]}>
+        <View
+          style={[
+            styles.thread,
+            isCompact && !showThread && styles.hidden,
+            isCompact && showThread && styles.fullPane,
+          ]}
+        >
           {isCompact && (
-            <Pressable onPress={() => setShowThread(false)} accessibilityRole="button" style={styles.back}>
-              <Text style={styles.backText}>‹  Conversations</Text>
+            <Pressable
+              onPress={() => setShowThread(false)}
+              accessibilityRole="button"
+              disabled={sending}
+              style={styles.back}
+            >
+              <Text style={styles.backText}>‹ Conversations</Text>
             </Pressable>
           )}
-          <View style={styles.emptyThread}>
+          <View style={styles.threadHeader}>
             <Text style={styles.threadTitle}>{selectedConversation?.name ?? 'Your messages'}</Text>
-            <Text style={styles.muted}>
-              {selectedConversation
-                ? 'Conversation opened. The messages will appear here.'
-                : 'Start a conversation to open it here.'}
-            </Text>
           </View>
+          {!selectedConversation ? (
+            <View style={styles.messageState}>
+              <Text style={styles.muted}>Select a conversation to view its messages.</Text>
+            </View>
+          ) : loadingMessages ? (
+            <View style={styles.messageState}>
+              <ActivityIndicator color={colors.textMuted} />
+              <Text style={styles.muted}>Loading messages...</Text>
+            </View>
+          ) : messageError ? (
+            <View style={styles.messageState}>
+              <Text style={styles.listError}>{messageError}</Text>
+            </View>
+          ) : messages.length === 0 ? (
+            <View style={styles.messageState}>
+              <Text style={styles.emptyTitle}>No messages yet</Text>
+              <Text style={styles.muted}>Messages in this conversation will appear here.</Text>
+            </View>
+          ) : (
+            <ScrollView style={styles.messageScroll} contentContainerStyle={styles.messageList}>
+              {messages.map((message) => (
+                <View key={message.id} style={styles.messageBubble}>
+                  <Text style={styles.messageContent}>{message.content}</Text>
+                  <Text style={styles.messageTime}>
+                    {new Date(message.createdAt).toLocaleString(undefined, {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    })}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+          {selectedConversation && (
+            <View style={styles.composer}>
+              <FormError message={sendError ?? undefined} />
+              <View style={styles.composerRow}>
+                <TextInput
+                  accessibilityLabel="Message"
+                  placeholder="Write a message..."
+                  placeholderTextColor={colors.textMuted}
+                  value={draft}
+                  onChangeText={(value) => {
+                    setDraft(value);
+                    setSendError(null);
+                  }}
+                  onSubmitEditing={() => void sendCurrentMessage()}
+                  returnKeyType="send"
+                  maxLength={4000}
+                  editable={!sending}
+                  style={styles.composerInput}
+                />
+                <View style={styles.sendButton}>
+                  <Button
+                    title="Send"
+                    onPress={sendCurrentMessage}
+                    loading={sending}
+                    disabled={!draft.trim()}
+                  />
+                </View>
+              </View>
+            </View>
+          )}
         </View>
       </View>
 
@@ -303,9 +460,56 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
   unreadText: { color: colors.onAccent, fontSize: fontSize.sm, fontWeight: '700' },
-  thread: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
-  emptyThread: { alignItems: 'center', gap: spacing.md },
-  threadTitle: { color: colors.text, fontSize: fontSize.xl, fontWeight: '800', textAlign: 'center' },
+  thread: { flex: 1, padding: spacing.lg },
+  threadHeader: {
+    minHeight: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  threadTitle: {
+    color: colors.text,
+    fontSize: fontSize.lg,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  messageState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  messageScroll: { flex: 1 },
+  messageList: { paddingVertical: spacing.lg, gap: spacing.md },
+  messageBubble: {
+    alignSelf: 'flex-start',
+    maxWidth: '80%',
+    padding: spacing.md,
+    gap: spacing.xs,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.input,
+  },
+  messageContent: { color: colors.text, fontSize: fontSize.md },
+  messageTime: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'right' },
+  composer: {
+    paddingTop: spacing.md,
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  composerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  composerInput: {
+    flex: 1,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    backgroundColor: colors.input,
+    color: colors.text,
+    fontSize: fontSize.md,
+    outlineStyle: 'solid',
+    outlineWidth: 0,
+  },
+  sendButton: { width: 96 },
   back: { position: 'absolute', top: spacing.md, left: spacing.md, padding: spacing.sm },
   backText: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   hidden: { display: 'none' },
