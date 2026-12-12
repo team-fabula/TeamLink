@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
-using TeamLink.Api.Realtime.Service;
 using TeamLink.Api.Common.Authentication;
+using TeamLink.Api.Realtime.Service;
 using Microsoft.AspNetCore.Authorization;
 
 namespace TeamLink.Api.Realtime;
@@ -9,19 +9,19 @@ namespace TeamLink.Api.Realtime;
 public sealed class ChatHub : Hub<IChatClient>
 {
     private readonly IConnectionRegistry _connectionRegistry;
+    private readonly ITypingService _typingService;
 
-    public ChatHub(IConnectionRegistry connectionRegistry)
+    public ChatHub(IConnectionRegistry connectionRegistry, ITypingService typingService)
     {
         _connectionRegistry = connectionRegistry;
+        _typingService = typingService;
     }
-
-    public static string UserGroup(Guid userId) => $"user:{userId}";
 
     public override async Task OnConnectedAsync()
     {
         var (userId, sessionId) = Context.User!.GetSessionInfo();
         _connectionRegistry.Register(Context, userId, sessionId);
-        await Groups.AddToGroupAsync(Context.ConnectionId, UserGroup(userId), Context.ConnectionAborted);
+        await Groups.AddToGroupAsync(Context.ConnectionId, RealtimeNames.UserGroup(userId), Context.ConnectionAborted);
         await base.OnConnectedAsync();
     }
 
@@ -29,7 +29,7 @@ public sealed class ChatHub : Hub<IChatClient>
     {
         if (_connectionRegistry.Remove(Context.ConnectionId, out var connection))
         {
-            await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"user:{connection.UserId}");
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, RealtimeNames.UserGroup(connection.UserId));
         }
 
         await base.OnDisconnectedAsync(exception);
@@ -38,7 +38,6 @@ public sealed class ChatHub : Hub<IChatClient>
     public Task Typing(Guid conversationId)
     {
         var (userId, _) = Context.User!.GetSessionInfo();
-        // TODO: Typing indicator logic to be implemented.
-        return Task.CompletedTask;
+        return _typingService.ForwardAsync(userId, conversationId);
     }
 }

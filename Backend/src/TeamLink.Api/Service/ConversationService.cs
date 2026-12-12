@@ -80,7 +80,7 @@ public sealed class ConversationService : IConversationService
             return (MapExistingConversationResponse(concurrent, otherUser), false);
         }
 
-        await PublishCreatedAsync(userId, conversation, participantIds);
+        await _eventBus.PublishAsync(new ConversationCreatedEvent(userId, conversation.Id, participantIds, conversation.Type, conversation.Name, participantIds), ct);
         return (CreatedConversationResponse(conversation, userId, otherUser), true);
     }
 
@@ -99,7 +99,7 @@ public sealed class ConversationService : IConversationService
         _repository.AddConversation(conversation);
         await _repository.SaveAsync(ct);
 
-        await PublishCreatedAsync(userId, conversation, participantIds);
+        await _eventBus.PublishAsync(new ConversationCreatedEvent(userId, conversation.Id, participantIds, conversation.Type, conversation.Name, participantIds), ct);
         return CreatedConversationResponse(conversation, userId);
     }
 
@@ -256,6 +256,11 @@ public sealed class ConversationService : IConversationService
         return await _repository.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct) ?? throw ConversationNotFound();
     }
 
+    public Task<IReadOnlyCollection<Guid>> GetActiveParticipantIdsAsync(Guid conversationId, CancellationToken ct)
+    {
+        return _repository.GetActiveParticipantIdsAsync(conversationId, ct);
+    }
+
     public async Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct)
     {
         _ = await GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
@@ -276,6 +281,9 @@ public sealed class ConversationService : IConversationService
         if (users.Count != ids.Length)
             throw ApiException.NotFound(ErrorCodes.UserNotFound, "One or more participants were not found.");
 
+        var recipientIds = (await _repository.GetActiveParticipantsAsync(conversationId, ct))
+            .Select(p => p.UserId)
+            .ToArray();
         var existing = (await _repository.GetParticipantsByUserIdsAsync(conversationId, ids, ct))
             .ToDictionary(p => p.UserId);
 
@@ -318,6 +326,15 @@ public sealed class ConversationService : IConversationService
             catch (DuplicateEntityException)
             {
                 throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The conversation changed. Please try again.");
+            }
+
+            foreach (var participantId in addedParticipantIds)
+            {
+                await _eventBus.PublishAsync(new ParticipantAddedEvent(
+                    userId,
+                    conversationId,
+                    recipientIds.Append(participantId).ToArray(),
+                    participantId), ct);
             }
         }
 
@@ -387,10 +404,6 @@ public sealed class ConversationService : IConversationService
             conversation.LastMessageAt,
             conversation.Participants.Single(p => p.UserId == userId).Role, null, 0
         );
-
-    private ValueTask PublishCreatedAsync(Guid userId, Conversation conversation, Guid[] participantIds) =>
-        _eventBus.PublishAsync(new ConversationCreatedEvent(
-            userId, conversation.Id, participantIds, conversation.Type, conversation.Name, participantIds));
 
     private static ApiException ConversationNotFound() =>
         ApiException.NotFound(ErrorCodes.ConversationNotFound, "Conversation not found.");

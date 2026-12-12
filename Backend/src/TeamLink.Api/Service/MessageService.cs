@@ -1,3 +1,5 @@
+using TeamLink.Api.EventBus;
+using TeamLink.Api.EventBus.Events.Messages;
 using TeamLink.Api.Exceptions;
 using TeamLink.Api.Model;
 using TeamLink.Api.Repository;
@@ -14,16 +16,22 @@ public sealed class MessageService : IMessageService
 
     private readonly IMessageRepository _repository;
     private readonly IConversationService _conversationService;
+    private readonly IEventBus _eventBus;
 
-    public MessageService(IMessageRepository repository, IConversationService conversationService)
+    public MessageService(
+        IMessageRepository repository,
+        IConversationService conversationService,
+        IEventBus eventBus)
     {
         _repository = repository;
         _conversationService = conversationService;
+        _eventBus = eventBus;
     }
 
     public async Task<MessageResponse> SendAsync(Guid userId, Guid conversationId, MessageRequest request, CancellationToken ct)
     {
         _ = await _conversationService.GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
+        var recipientIds = await GetActiveRecipientIdsAsync(userId, conversationId, ct);
 
         var content = request.Content.Trim();
         var now = DateTime.UtcNow;
@@ -44,9 +52,10 @@ public sealed class MessageService : IMessageService
         await _repository.UpdateLastMessageAtAsync(conversationId, now, ct);
         await transaction.CommitAsync(ct);
 
-        // TODO(events): publish MessageSent to all active participants, then notifications/realtime pick it up.
+        var response = new MessageResponse(message);
+        await _eventBus.PublishAsync(new MessageSentEvent(userId, conversationId, recipientIds, response), ct);
         // TODO(files): link attachment ids to the message here once the Attachment model supports unlinked uploads.
-        return new MessageResponse(message);
+        return response;
     }
 
     public async Task<MessagePageResponse> GetHistoryAsync(Guid userId, Guid conversationId, DateTime? before, Guid? beforeId, int? limit, CancellationToken ct)
@@ -91,13 +100,14 @@ public sealed class MessageService : IMessageService
 
         var content = request.Content.Trim();
         var editedAt = DateTime.UtcNow;
+        var recipientIds = await GetActiveRecipientIdsAsync(userId, conversationId, ct);
         if (await _repository.TryEditMessageAsync(message.Id, content, editedAt, ct) == 0)
             throw MessageDeleted();
 
         message.Content = content;
         message.EditedAt = editedAt;
 
-        // TODO(events): publish MessageEdited.
+        await _eventBus.PublishAsync(new MessageEditedEvent(userId, conversationId, recipientIds, message.Id, content, editedAt), ct);
         return new MessageResponse(message);
     }
 
@@ -115,6 +125,9 @@ public sealed class MessageService : IMessageService
             return;
         }
 
+        var recipientIds = await GetActiveRecipientIdsAsync(userId, conversationId, ct);
+        var wasPinned = message.PinnedMessage is not null;
+
         if (await _repository.TryDeleteMessageAsync(message.Id, DateTime.UtcNow, ct) == 0)
         {
             await transaction.CommitAsync(ct);
@@ -128,8 +141,13 @@ public sealed class MessageService : IMessageService
         await _repository.SaveAsync(ct);
         await transaction.CommitAsync(ct);
 
+        await _eventBus.PublishAsync(new MessageDeletedEvent(userId, conversationId, recipientIds, message.Id), ct);
+        if (wasPinned)
+        {
+            await _eventBus.PublishAsync(new PinChangedEvent(userId, conversationId, recipientIds, message.Id, false), ct);
+        }
+
         // TODO(files): remove the stored files from object storage (NFR-17) through FileService.
-        // TODO(events): publish MessageDeleted (and PinChanged if it was pinned).
     }
 
     public async Task<MessageResponse> SetReactionAsync(Guid userId, Guid conversationId, Guid messageId, ReactionType reactionType, CancellationToken ct)
@@ -142,6 +160,7 @@ public sealed class MessageService : IMessageService
             throw MessageDeleted();
 
         var existing = message.Reactions.FirstOrDefault(r => r.UserId == userId);
+        var changed = existing is null || existing.ReactionType != reactionType;
         if (existing is null)
         {
             _repository.AddReaction(new Reaction
@@ -165,9 +184,16 @@ public sealed class MessageService : IMessageService
         {
             throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The message was changed by another request. Please try again.");
         }
+
+        var recipientIds = changed
+            ? await GetActiveRecipientIdsAsync(userId, conversationId, ct)
+            : Array.Empty<Guid>();
         await transaction.CommitAsync(ct);
 
-        // TODO(events): publish ReactionChanged.
+        if (changed)
+        {
+            await _eventBus.PublishAsync(new ReactionChangedEvent(userId, conversationId, recipientIds, message.Id, reactionType), ct);
+        }
         return new MessageResponse(message);
     }
 
@@ -178,9 +204,10 @@ public sealed class MessageService : IMessageService
         var existing = message.Reactions.FirstOrDefault(r => r.UserId == userId);
         if (existing is not null)
         {
+            var recipientIds = await GetActiveRecipientIdsAsync(userId, conversationId, ct);
             _repository.RemoveReaction(existing);
             await _repository.SaveAsync(ct);
-            // TODO(events): publish ReactionChanged.
+            await _eventBus.PublishAsync(new ReactionChangedEvent(userId, conversationId, recipientIds, message.Id, null), ct);
         }
 
         return new MessageResponse(message);
@@ -197,6 +224,7 @@ public sealed class MessageService : IMessageService
 
         if (message.PinnedMessage is null)
         {
+            var recipientIds = await GetActiveRecipientIdsAsync(userId, conversationId, ct);
             var pin = new PinnedMessage
             {
                 ConversationId = message.ConversationId,
@@ -217,7 +245,7 @@ public sealed class MessageService : IMessageService
                 throw ApiException.Conflict(ErrorCodes.ConcurrentUpdate, "The message was changed by another request. Please try again.");
             }
             await transaction.CommitAsync(ct);
-            // TODO(events): publish PinChanged.
+            await _eventBus.PublishAsync(new PinChangedEvent(userId, conversationId, recipientIds, message.Id, true), ct);
         }
 
         return new MessageResponse(message);
@@ -229,12 +257,19 @@ public sealed class MessageService : IMessageService
 
         if (message.PinnedMessage is not null)
         {
+            var recipientIds = await GetActiveRecipientIdsAsync(userId, conversationId, ct);
             _repository.RemovePin(message.PinnedMessage);
             await _repository.SaveAsync(ct);
-            // TODO(events): publish PinChanged.
+            await _eventBus.PublishAsync(new PinChangedEvent(userId, conversationId, recipientIds, message.Id, false), ct);
         }
 
         return new MessageResponse(message);
+    }
+
+    private async Task<Guid[]> GetActiveRecipientIdsAsync(Guid userId, Guid conversationId, CancellationToken ct)
+    {
+        var participants = await _conversationService.GetParticipantsAsync(userId, conversationId, ct);
+        return participants.Select(participant => participant.UserId).ToArray();
     }
 
     private static ApiException MessageDeleted() =>
