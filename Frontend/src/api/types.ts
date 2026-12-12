@@ -30,3 +30,38 @@ export interface RegisterRequest extends LoginRequest {
   lastName: string;
   confirmPassword: string;
 }
+
+export interface Conversation {
+  id: string;
+  name: string | null;
+  lastMessage: { content: string | null } | null;
+  unreadCount: number;
+}
+
+export interface Message {
+  id: string;
+  senderId: string | null;
+  content: string | null;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
+export interface MessagePage {
+  items: Message[];
+  nextBeforeCreatedAt: string | null;
+  nextBeforeId: string | null;
+}
+
+export interface Participant {
+  userId: string;
+  firstName: string;
+  lastName: string;
+}
+
+export interface PublicUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl: string | null;
+  bio: string | null;
+}

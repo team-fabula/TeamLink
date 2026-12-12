@@ -7,17 +7,18 @@ interface ButtonProps {
   title: string;
   onPress: () => void;
   loading?: boolean; // shows a spinner and blocks a second press while a request runs
+  disabled?: boolean;
 }
 
-export function Button({ title, onPress, loading = false }: ButtonProps) {
+export function Button({ title, onPress, loading = false, disabled = false }: ButtonProps) {
   const [hovered, setHovered] = useState(false); // only ever true with a mouse
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityState={{ disabled: loading, busy: loading }}
-      disabled={loading}
+      accessibilityState={{ disabled: loading || disabled, busy: loading }}
+      disabled={loading || disabled}
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
@@ -25,7 +26,7 @@ export function Button({ title, onPress, loading = false }: ButtonProps) {
         styles.button,
         hovered && styles.hovered,
         pressed && styles.pressed,
-        loading && styles.dimmed,
+        (loading || disabled) && styles.dimmed,
       ]}
     >
       {loading ? (
