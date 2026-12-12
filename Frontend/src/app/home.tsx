@@ -1,5 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -38,6 +38,7 @@ export default function Home() {
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [messageListReady, setMessageListReady] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [messageError, setMessageError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -49,6 +50,7 @@ export default function Home() {
   const [searching, setSearching] = useState(false);
   const [creatingUserId, setCreatingUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const messageScrollRef = useRef<ScrollView | null>(null);
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
   const activeConversationId = selectedConversation?.id ?? null;
@@ -93,6 +95,7 @@ export default function Home() {
       setMessages([]);
       setLoadingMessages(true);
       setMessageError(null);
+      setMessageListReady(false);
       setDraft('');
       setSendError(null);
     }
@@ -290,7 +293,15 @@ export default function Home() {
               <Text style={styles.muted}>Messages in this conversation will appear here.</Text>
             </View>
           ) : (
-            <ScrollView style={styles.messageScroll} contentContainerStyle={styles.messageList}>
+            <ScrollView
+              ref={messageScrollRef}
+              onContentSizeChange={() => {
+                messageScrollRef.current?.scrollToEnd({ animated: false });
+                requestAnimationFrame(() => setMessageListReady(true));
+              }}
+              style={[styles.messageScroll, !messageListReady && styles.messageScrollHidden]}
+              contentContainerStyle={styles.messageList}
+            >
               {messages.map((message) => (
                 <View key={message.id} style={styles.messageBubble}>
                   <Text style={styles.messageContent}>
@@ -480,6 +491,7 @@ const styles = StyleSheet.create({
   },
   messageState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   messageScroll: { flex: 1 },
+  messageScrollHidden: { opacity: 0 },
   messageList: { paddingVertical: spacing.lg, gap: spacing.md },
   messageBubble: {
     alignSelf: 'flex-start',
