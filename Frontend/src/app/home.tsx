@@ -19,7 +19,7 @@ import {
   getMessageHistory,
   sendMessage,
 } from '@/api/conversations';
-import { searchUsers } from '@/api/users';
+import { getCurrentUser, searchUsers } from '@/api/users';
 import type { Conversation, Message, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
 import { FormError } from '@/components/FormError';
@@ -45,6 +45,8 @@ export default function Home() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserReady, setCurrentUserReady] = useState(false);
   const [loadingConversations, setLoadingConversations] = useState(true);
   const [conversationError, setConversationError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -66,10 +68,15 @@ export default function Home() {
         );
       })
       .finally(() => setLoadingConversations(false));
+
+    getCurrentUser()
+      .then((user) => setCurrentUserId(user.id))
+      .finally(() => setCurrentUserReady(true))
+      .catch(() => {});
   }, [session]);
 
   useEffect(() => {
-    if (!activeConversationId) return;
+    if (!activeConversationId || !currentUserReady) return;
 
     let cancelled = false;
     getMessageHistory(activeConversationId)
@@ -88,7 +95,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [activeConversationId]);
+  }, [activeConversationId, currentUserReady]);
 
   function openConversation(conversation: Conversation) {
     if (selectedConversation?.id !== conversation.id) {
@@ -302,19 +309,28 @@ export default function Home() {
               style={[styles.messageScroll, !messageListReady && styles.messageScrollHidden]}
               contentContainerStyle={styles.messageList}
             >
-              {messages.map((message) => (
-                <View key={message.id} style={styles.messageBubble}>
-                  <Text style={styles.messageContent}>
-                    {message.isDeleted ? 'This message was deleted.' : message.content}
-                  </Text>
-                  <Text style={styles.messageTime}>
-                    {new Date(message.createdAt).toLocaleString(undefined, {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })}
-                  </Text>
-                </View>
-              ))}
+              {messages.map((message) => {
+                const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
+                return (
+                  <View
+                    key={message.id}
+                    style={[
+                      styles.messageBubble,
+                      isOwnMessage ? styles.ownMessage : styles.otherMessage,
+                    ]}
+                  >
+                    <Text style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}>
+                      {message.isDeleted ? 'This message was deleted.' : message.content}
+                    </Text>
+                    <Text style={[styles.messageTime, isOwnMessage && styles.ownMessageText]}>
+                      {new Date(message.createdAt).toLocaleString(undefined, {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </Text>
+                  </View>
+                );
+              })}
             </ScrollView>
           )}
           {selectedConversation && (
@@ -494,7 +510,6 @@ const styles = StyleSheet.create({
   messageScrollHidden: { opacity: 0 },
   messageList: { paddingVertical: spacing.lg, gap: spacing.md },
   messageBubble: {
-    alignSelf: 'flex-start',
     maxWidth: '80%',
     padding: spacing.md,
     gap: spacing.xs,
@@ -503,6 +518,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.input,
   },
+  ownMessage: { alignSelf: 'flex-end', backgroundColor: colors.accent, borderColor: colors.accent },
+  otherMessage: { alignSelf: 'flex-start' },
+  ownMessageText: { color: colors.onAccent },
   messageContent: { color: colors.text, fontSize: fontSize.md },
   messageTime: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'right' },
   composer: {

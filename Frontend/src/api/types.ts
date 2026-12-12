@@ -40,6 +40,7 @@ export interface Conversation {
 
 export interface Message {
   id: string;
+  senderId: string | null;
   content: string | null;
   isDeleted: boolean;
   createdAt: string;
