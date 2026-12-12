@@ -291,7 +291,9 @@ export default function Home() {
             <ScrollView style={styles.messageScroll} contentContainerStyle={styles.messageList}>
               {messages.map((message) => (
                 <View key={message.id} style={styles.messageBubble}>
-                  <Text style={styles.messageContent}>{message.content}</Text>
+                  <Text style={styles.messageContent}>
+                    {message.isDeleted ? 'This message was deleted.' : message.content}
+                  </Text>
                   <Text style={styles.messageTime}>
                     {new Date(message.createdAt).toLocaleString(undefined, {
                       dateStyle: 'short',
