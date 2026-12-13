@@ -31,7 +31,6 @@ import { TextField } from '@/components/TextField';
 import { useSession } from '@/features/auth/useSession';
 import { CreateGroupDialog } from '@/features/groups/CreateGroupDialog';
 import { GroupSettingsDialog } from '@/features/groups/GroupSettingsDialog';
-import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { colors, fontSize, radius, spacing } from '@/theme';
 
 type RealtimeEvent = {
@@ -74,7 +73,6 @@ export default function Home() {
   const [showThread, setShowThread] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<PublicUser[]>([]);
@@ -402,7 +400,7 @@ export default function Home() {
               <Text style={styles.muted}>Your conversations</Text>
             </View>
             <View style={styles.headerButtons}>
-              <Button title="Settings" onPress={() => setSettingsOpen(true)} />
+              <Button title="Settings" onPress={() => router.push('/settings')} />
               <Button title="Sign out" onPress={signOut} />
             </View>
           </View>
@@ -663,7 +661,6 @@ export default function Home() {
         </View>
       </Modal>
 
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {createGroupOpen && (
         <CreateGroupDialog
           currentUserId={currentUserId}

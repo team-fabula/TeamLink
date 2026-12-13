@@ -1,5 +1,6 @@
+import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import type { UserProfile } from '@/api/types';
@@ -7,13 +8,8 @@ import { getProfile, updateProfile } from '@/api/users';
 import { Button } from '@/components/Button';
 import { FormError } from '@/components/FormError';
 import { TextField } from '@/components/TextField';
-import { GroupDialog } from '@/features/groups/GroupDialog';
-import { colors, fontSize } from '@/theme';
-
-interface SettingsDialogProps {
-  onClose: () => void;
-  onSaved?: (profile: UserProfile) => void; // called after the changes reach the server
-}
+import { useSession } from '@/features/auth/useSession';
+import { colors, fontSize, radius, spacing } from '@/theme';
 
 // Same limits as the backend (UpdateUserRequest).
 const MAX_NAME = 100;
@@ -32,8 +28,10 @@ function validate(firstName: string, lastName: string, bio: string): FieldErrors
   return errors;
 }
 
-// Shows the signed-in user's profile and lets them change their name and bio.
-export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
+// The settings page: shows the signed-in user's profile and lets them change name and bio.
+export default function Settings() {
+  const router = useRouter();
+  const session = useSession();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -52,7 +50,9 @@ export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
   }
 
   useEffect(() => {
-    let cancelled = false; // the dialog may be closed before the server answers
+    if (session !== 'signedIn') return;
+
+    let cancelled = false; // the page may be left before the server answers
     getProfile()
       .then((loaded) => {
         if (!cancelled) show(loaded);
@@ -65,7 +65,7 @@ export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [session]);
 
   const changed =
     profile !== null &&
@@ -79,6 +79,11 @@ export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
       setSaved(false);
       setFormError(null);
     };
+  }
+
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/home'); // opened straight from the address bar
   }
 
   async function save() {
@@ -99,7 +104,6 @@ export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
       });
       show(updated);
       setSaved(true);
-      onSaved?.(updated);
     } catch (cause) {
       // The server names invalid fields in capitals (FirstName), so ignore case.
       const invalid =
@@ -118,46 +122,66 @@ export function SettingsDialog({ onClose, onSaved }: SettingsDialogProps) {
     }
   }
 
+  if (session === 'checking') return null;
+  if (session === 'signedOut') return <Redirect href="/login" />;
+
   return (
-    <GroupDialog title="Settings" onClose={onClose} closeDisabled={saving}>
-      {loadError ? (
-        <FormError message={loadError} />
-      ) : !profile ? (
-        <ActivityIndicator color={colors.textMuted} />
-      ) : (
-        <>
-          <TextField label="Email" value={profile.email} editable={false} />
-          <TextField
-            label="First name"
-            value={firstName}
-            onChangeText={edit(setFirstName)}
-            error={fieldErrors.firstName}
-            autoComplete="given-name"
-          />
-          <TextField
-            label="Last name"
-            value={lastName}
-            onChangeText={edit(setLastName)}
-            error={fieldErrors.lastName}
-            autoComplete="family-name"
-          />
-          <TextField
-            label="Bio"
-            value={bio}
-            onChangeText={edit(setBio)}
-            error={fieldErrors.bio}
-            multiline
-            maxLength={MAX_BIO}
-          />
-          <FormError message={formError ?? undefined} />
-          {saved ? <Text style={styles.saved}>Saved.</Text> : null}
-          <Button title="Save" onPress={save} loading={saving} disabled={!changed} />
-        </>
-      )}
-    </GroupDialog>
+    <View style={styles.page}>
+      <View style={styles.card}>
+        <Text style={styles.title}>Settings</Text>
+        {loadError ? (
+          <FormError message={loadError} />
+        ) : !profile ? (
+          <ActivityIndicator color={colors.textMuted} />
+        ) : (
+          <>
+            <TextField label="Email" value={profile.email} editable={false} />
+            <TextField
+              label="First name"
+              value={firstName}
+              onChangeText={edit(setFirstName)}
+              error={fieldErrors.firstName}
+              autoComplete="given-name"
+            />
+            <TextField
+              label="Last name"
+              value={lastName}
+              onChangeText={edit(setLastName)}
+              error={fieldErrors.lastName}
+              autoComplete="family-name"
+            />
+            <TextField
+              label="Bio"
+              value={bio}
+              onChangeText={edit(setBio)}
+              error={fieldErrors.bio}
+              multiline
+              maxLength={MAX_BIO}
+            />
+            <FormError message={formError ?? undefined} />
+            {saved ? <Text style={styles.saved}>Saved.</Text> : null}
+            <Button title="Save" onPress={save} loading={saving} disabled={!changed} />
+          </>
+        )}
+        <Button title="Back to messages" onPress={goBack} disabled={saving} />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  page: { flex: 1, padding: spacing.md, backgroundColor: colors.background },
+  card: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '800' },
   saved: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'center' },
 });
