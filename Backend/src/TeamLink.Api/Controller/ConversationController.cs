@@ -210,7 +210,7 @@ public sealed class ConversationController : ControllerBase
         var result = await _conversationService.AddParticipantsAsync(userId, conversationId, request, ct);
         return Ok(result);
     }
-    
+
     /// <summary>Marks a conversation as read up to a message, or up to the latest visible message when none is given.</summary>
     /// <response code="204">The read position was recorded, or was already at or past the requested message.</response>
     /// <response code="401">Authentication is missing or invalid (<c>UNAUTHORIZED</c> or <c>INVALID_TOKEN</c>).</response>
