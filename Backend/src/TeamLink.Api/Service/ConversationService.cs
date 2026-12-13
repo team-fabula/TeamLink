@@ -1,5 +1,6 @@
 using TeamLink.Api.EventBus;
 using TeamLink.Api.EventBus.Events.Conversations;
+using TeamLink.Api.EventBus.Events.Messages;
 using TeamLink.Api.Exceptions;
 using TeamLink.Api.Model;
 using TeamLink.Api.Repository;
@@ -281,13 +282,15 @@ public sealed class ConversationService : IConversationService
         if (message is null)
             return;
 
+        var readAt = DateTime.UtcNow;
         var updated = await _repository.TryAdvanceLastReadAsync(
-            conversationId, userId, message.Id, message.CreatedAt, DateTime.UtcNow, ct);
-
+            conversationId, userId, message.Id, message.CreatedAt, readAt, ct);
+        
         if (updated == 0)
             return;
 
-        // TODO(events): publish MessagesRead.
+        var recipientIds = await _repository.GetActiveParticipantIdsAsync(conversationId, ct);
+        await _eventBus.PublishAsync(new MessagesReadEvent(userId, conversationId, recipientIds, message.Id, readAt), ct);
     }
 
     public async Task<IEnumerable<Guid>> AddParticipantsAsync(
