@@ -289,8 +289,8 @@ public sealed class ConversationService : IConversationService
         if (updated == 0)
             return;
 
-        var recipientIds = await _repository.GetActiveParticipantIdsAsync(conversationId, ct);
-        await _eventBus.PublishAsync(new MessagesReadEvent(userId, conversationId, recipientIds, message.Id, readAt), ct);
+        await _eventBus.PublishAsync(
+            new MessagesReadEvent(userId, conversationId, new[] { userId }, message.Id, readAt), ct);
     }
 
     public async Task<IEnumerable<Guid>> AddParticipantsAsync(
