@@ -31,9 +31,16 @@ export interface RegisterRequest extends LoginRequest {
   confirmPassword: string;
 }
 
+export type ConversationType = 'PRIVATE' | 'GROUP';
+
+// Role of a participant inside one conversation. Only admins can manage a group.
+export type ParticipantRole = 'MEMBER' | 'ADMIN';
+
 export interface Conversation {
   id: string;
+  type: ConversationType;
   name: string | null;
+  role: ParticipantRole; // the signed in user's role in this conversation
   lastMessage: { content: string | null } | null;
   unreadCount: number;
 }
@@ -56,6 +63,7 @@ export interface Participant {
   userId: string;
   firstName: string;
   lastName: string;
+  role: ParticipantRole;
 }
 
 export interface PublicUser {
