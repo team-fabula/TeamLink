@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { PublicUser, User } from './types';
+import type { PublicUser, UpdateProfileRequest, User, UserProfile } from './types';
 
 export function searchUsers(query: string) {
   return request<PublicUser[]>(`/User?q=${encodeURIComponent(query)}`);
@@ -7,4 +7,12 @@ export function searchUsers(query: string) {
 
 export function getCurrentUser() {
   return request<User>('/User/me');
+}
+
+export function getProfile() {
+  return request<UserProfile>('/User/me');
+}
+
+export function updateProfile(changes: UpdateProfileRequest) {
+  return request<UserProfile>('/User/me', { method: 'PATCH', body: changes });
 }
