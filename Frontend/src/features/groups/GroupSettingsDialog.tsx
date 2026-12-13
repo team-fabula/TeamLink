@@ -15,6 +15,8 @@ import { colors, fontSize, spacing } from '@/theme';
 import { GroupDialog } from './GroupDialog';
 import { UserPicker } from './UserPicker';
 
+const MAX_ADDED_AT_ONCE = 50; // the backend rejects more than 50 people in one request
+
 interface GroupSettingsDialogProps {
   conversation: Conversation;
   currentUserId: string | null;
@@ -97,6 +99,10 @@ export function GroupSettingsDialog({
   function addSelected() {
     if (toAdd.length === 0) {
       setActionError('Pick at least one person to add.');
+      return;
+    }
+    if (toAdd.length > MAX_ADDED_AT_ONCE) {
+      setActionError(`You can add at most ${MAX_ADDED_AT_ONCE} people at once.`);
       return;
     }
     void run(
