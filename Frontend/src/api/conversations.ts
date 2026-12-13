@@ -12,8 +12,17 @@ export function getConversations() {
   return request<Conversation[]>('/Conversation');
 }
 
-export function getMessageHistory(conversationId: string) {
-  return request<MessagePage>(`/Conversation/${conversationId}/message?limit=50`);
+// Where the next (older) page of messages starts. Both values come from the previous page.
+export interface HistoryCursor {
+  before: string;
+  beforeId: string;
+}
+
+export function getMessageHistory(conversationId: string, cursor?: HistoryCursor) {
+  const older = cursor
+    ? `&before=${encodeURIComponent(cursor.before)}&beforeId=${encodeURIComponent(cursor.beforeId)}`
+    : '';
+  return request<MessagePage>(`/Conversation/${conversationId}/message?limit=50${older}`);
 }
 
 export function sendMessage(conversationId: string, content: string) {
