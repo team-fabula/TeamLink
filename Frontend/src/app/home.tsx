@@ -30,6 +30,17 @@ import { TextField } from '@/components/TextField';
 import { useSession } from '@/features/auth/useSession';
 import { colors, fontSize, radius, spacing } from '@/theme';
 
+type RealtimeEvent = {
+  type: string;
+  conversationId: string | null;
+  payload?: { message?: Message };
+};
+
+function appendMessage(messages: Message[], message: Message) {
+  if (messages.some((item) => item.id === message.id)) return messages;
+  return [...messages, message].slice(-50);
+}
+
 export default function Home() {
   const router = useRouter();
   const session = useSession();
@@ -57,9 +68,14 @@ export default function Home() {
   const [creatingUserId, setCreatingUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messageScrollRef = useRef<ScrollViewInstance | null>(null);
+  const activeConversationIdRef = useRef<string | null>(null);
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
   const activeConversationId = selectedConversation?.id ?? null;
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
 
   useEffect(() => {
     if (session !== 'signedIn') return;
@@ -67,12 +83,37 @@ export default function Home() {
     const connection = createChatConnection();
     let active = true;
 
+    const handleEvent = (event: RealtimeEvent) => {
+      const message = event.payload?.message;
+      const conversationId = event.conversationId;
+      if (event.type !== 'MessageSent' || !conversationId || !message) return;
+
+      if (activeConversationIdRef.current === conversationId) {
+        setMessages((current) => appendMessage(current, message));
+      }
+
+      setSelectedConversation((current) =>
+        current?.id === conversationId
+          ? { ...current, lastMessage: { content: message.content } }
+          : current,
+      );
+      setConversations((current) => {
+        const conversation = current.find((item) => item.id === conversationId);
+        if (!conversation) return current;
+
+        const updated = { ...conversation, lastMessage: { content: message.content } };
+        return [updated, ...current.filter((item) => item.id !== conversationId)];
+      });
+    };
+
+    connection.on('ReceiveEvent', handleEvent);
     connection.start().catch((cause: unknown) => {
       if (active) console.error('Could not connect to chat updates.', cause);
     });
 
     return () => {
       active = false;
+      connection.off('ReceiveEvent', handleEvent);
       void connection.stop();
     };
   }, [session]);
@@ -101,7 +142,15 @@ export default function Home() {
     let cancelled = false;
     getMessageHistory(activeConversationId)
       .then((page) => {
-        if (!cancelled) setMessages([...page.items].reverse());
+        if (!cancelled) {
+          const history = [...page.items].reverse();
+          setMessages((current) => {
+            const historyIds = new Set(history.map((message) => message.id));
+            return [...history, ...current.filter((message) => !historyIds.has(message.id))].slice(
+              -50,
+            );
+          });
+        }
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -206,7 +255,7 @@ export default function Home() {
     setSendError(null);
     try {
       const message = await sendMessage(activeConversationId, content);
-      setMessages((current) => [...current, message].slice(-50));
+      setMessages((current) => appendMessage(current, message));
       setMessageError(null);
       const updatedConversation = {
         ...selectedConversation,
