@@ -285,7 +285,7 @@ public sealed class ConversationService : IConversationService
         var readAt = DateTime.UtcNow;
         var updated = await _repository.TryAdvanceLastReadAsync(
             conversationId, userId, message.Id, message.CreatedAt, readAt, ct);
-        
+
         if (updated == 0)
             return;
 
