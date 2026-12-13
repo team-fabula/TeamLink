@@ -15,6 +15,7 @@ import {
 
 import { logout } from '@/api/auth';
 import {
+  type HistoryCursor,
   createPrivateConversation,
   getConversations,
   getConversationParticipants,
@@ -22,7 +23,7 @@ import {
   sendMessage,
 } from '@/api/conversations';
 import { getCurrentUser, searchUsers } from '@/api/users';
-import type { Conversation, Message, Participant, PublicUser } from '@/api/types';
+import type { Conversation, Message, MessagePage, Participant, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
 import { FormError } from '@/components/FormError';
 import { TextField } from '@/components/TextField';
@@ -41,6 +42,13 @@ function namesById(participants: Participant[]) {
   );
 }
 
+// The backend only sends a cursor when there are older messages left to load.
+function cursorOf(page: MessagePage): HistoryCursor | null {
+  return page.nextBeforeCreatedAt && page.nextBeforeId
+    ? { before: page.nextBeforeCreatedAt, beforeId: page.nextBeforeId }
+    : null;
+}
+
 export default function Home() {
   const router = useRouter();
   const session = useSession();
@@ -56,6 +64,9 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [participantNames, setParticipantNames] = useState<Record<string, string>>({});
   const [messageListReady, setMessageListReady] = useState(false);
+  const [olderCursor, setOlderCursor] = useState<HistoryCursor | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [messageError, setMessageError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -70,6 +81,10 @@ export default function Home() {
   const [creatingUserId, setCreatingUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messageScrollRef = useRef<ScrollViewInstance | null>(null);
+  const activeIdRef = useRef<string | null>(null); // lets a slow request see the chat changed
+  const scrollOffsetRef = useRef(0);
+  const contentHeightRef = useRef(0);
+  const keepPositionRef = useRef(false); // true while older messages are added above the view
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
   const activeConversationId = selectedConversation?.id ?? null;
@@ -93,12 +108,18 @@ export default function Home() {
   }, [session]);
 
   useEffect(() => {
+    activeIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  useEffect(() => {
     if (!activeConversationId || !currentUserReady) return;
 
     let cancelled = false;
     getMessageHistory(activeConversationId)
       .then((page) => {
-        if (!cancelled) setMessages([...page.items].reverse());
+        if (cancelled) return;
+        setMessages([...page.items].reverse());
+        setOlderCursor(cursorOf(page));
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
@@ -130,6 +151,12 @@ export default function Home() {
       setLoadingMessages(true);
       setMessageError(null);
       setMessageListReady(false);
+      setOlderCursor(null);
+      setLoadingOlder(false);
+      setOlderError(null);
+      keepPositionRef.current = false;
+      scrollOffsetRef.current = 0;
+      contentHeightRef.current = 0;
       setDraft('');
       setSendError(null);
     }
@@ -208,6 +235,32 @@ export default function Home() {
     setShowThread(false);
   }
 
+  async function loadOlder() {
+    if (!activeConversationId || !olderCursor || loadingOlder) return;
+
+    const conversationId = activeConversationId;
+    setLoadingOlder(true);
+    setOlderError(null);
+    try {
+      const page = await getMessageHistory(conversationId, olderCursor);
+      if (activeIdRef.current !== conversationId) return;
+
+      const known = new Set(messages.map((message) => message.id));
+      const older = [...page.items].reverse().filter((message) => !known.has(message.id));
+      if (older.length > 0) {
+        keepPositionRef.current = true; // keeps the view on the same messages after they appear
+        setMessages((current) => [...older, ...current]);
+      }
+      setOlderCursor(cursorOf(page));
+    } catch (cause) {
+      if (activeIdRef.current === conversationId) {
+        setOlderError(cause instanceof Error ? cause.message : 'Could not load older messages.');
+      }
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
   async function sendCurrentMessage() {
     const content = draft.trim();
     if (!activeConversationId || !selectedConversation || !content || sending) return;
@@ -216,7 +269,7 @@ export default function Home() {
     setSendError(null);
     try {
       const message = await sendMessage(activeConversationId, content);
-      setMessages((current) => [...current, message].slice(-50));
+      setMessages((current) => [...current, message]);
       setMessageError(null);
       const updatedConversation = {
         ...selectedConversation,
@@ -360,13 +413,37 @@ export default function Home() {
           ) : (
             <ScrollView
               ref={messageScrollRef}
-              onContentSizeChange={() => {
-                messageScrollRef.current?.scrollToEnd({ animated: false });
+              onScroll={(event) => {
+                scrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+              }}
+              scrollEventThrottle={100}
+              onContentSizeChange={(_, height) => {
+                if (keepPositionRef.current) {
+                  // Older messages were added on top: move down by their height, so nothing jumps.
+                  keepPositionRef.current = false;
+                  messageScrollRef.current?.scrollTo({
+                    y: scrollOffsetRef.current + height - contentHeightRef.current,
+                    animated: false,
+                  });
+                } else {
+                  messageScrollRef.current?.scrollToEnd({ animated: false });
+                }
+                contentHeightRef.current = height;
                 requestAnimationFrame(() => setMessageListReady(true));
               }}
               style={[styles.messageScroll, !messageListReady && styles.messageScrollHidden]}
               contentContainerStyle={styles.messageList}
             >
+              {olderCursor && (
+                <View style={styles.loadOlder}>
+                  <Button
+                    title="Load older messages"
+                    onPress={() => void loadOlder()}
+                    loading={loadingOlder}
+                  />
+                  <FormError message={olderError ?? undefined} />
+                </View>
+              )}
               {messages.map((message) => {
                 const namesLoaded = Object.keys(participantNames).length > 0;
                 const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
@@ -631,6 +708,7 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
   },
   sendButton: { width: 96 },
+  loadOlder: { alignSelf: 'center', width: 220, gap: spacing.sm },
   headerAction: { position: 'absolute', right: 0, padding: spacing.sm },
   back: { position: 'absolute', top: spacing.md, left: spacing.md, padding: spacing.sm },
   backText: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
