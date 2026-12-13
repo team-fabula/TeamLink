@@ -12,6 +12,9 @@ export function createChatConnection() {
         return getValidAccessToken();
       },
     })
-    .withAutomaticReconnect()
+    .withAutomaticReconnect({
+      nextRetryDelayInMilliseconds: ({ previousRetryCount }) =>
+        Math.min(1000 * 2 ** previousRetryCount, 30_000),
+    })
     .build();
 }
