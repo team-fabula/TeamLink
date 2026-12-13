@@ -1,6 +1,6 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import type { UserProfile } from '@/api/types';
@@ -8,6 +8,7 @@ import { getProfile, updateProfile } from '@/api/users';
 import { Button } from '@/components/Button';
 import { FormError } from '@/components/FormError';
 import { TextField } from '@/components/TextField';
+import { AuthBackground } from '@/features/auth/AuthBackground';
 import { useSession } from '@/features/auth/useSession';
 import { colors, fontSize, radius, spacing } from '@/theme';
 
@@ -127,50 +128,54 @@ export default function Settings() {
 
   return (
     <View style={styles.page}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Settings</Text>
-        {loadError ? (
-          <FormError message={loadError} />
-        ) : !profile ? (
-          <ActivityIndicator color={colors.textMuted} />
-        ) : (
-          <>
-            <TextField label="Email" value={profile.email} editable={false} />
-            <TextField
-              label="First name"
-              value={firstName}
-              onChangeText={edit(setFirstName)}
-              error={fieldErrors.firstName}
-              autoComplete="given-name"
-            />
-            <TextField
-              label="Last name"
-              value={lastName}
-              onChangeText={edit(setLastName)}
-              error={fieldErrors.lastName}
-              autoComplete="family-name"
-            />
-            <TextField
-              label="Bio"
-              value={bio}
-              onChangeText={edit(setBio)}
-              error={fieldErrors.bio}
-              multiline
-              maxLength={MAX_BIO}
-            />
-            <FormError message={formError ?? undefined} />
-            {saved ? <Text style={styles.saved}>Saved.</Text> : null}
-            <Button title="Save" onPress={save} loading={saving} disabled={!changed} />
-          </>
-        )}
-        <Button title="Back to messages" onPress={goBack} disabled={saving} />
-      </View>
+      <AuthBackground />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.card}>
+          <Text style={styles.title}>Settings</Text>
+          {loadError ? (
+            <FormError message={loadError} />
+          ) : !profile ? (
+            <ActivityIndicator color={colors.textMuted} />
+          ) : (
+            <>
+              <TextField label="Email" value={profile.email} editable={false} />
+              <TextField
+                label="First name"
+                value={firstName}
+                onChangeText={edit(setFirstName)}
+                error={fieldErrors.firstName}
+                autoComplete="given-name"
+              />
+              <TextField
+                label="Last name"
+                value={lastName}
+                onChangeText={edit(setLastName)}
+                error={fieldErrors.lastName}
+                autoComplete="family-name"
+              />
+              <TextField
+                label="Bio"
+                value={bio}
+                onChangeText={edit(setBio)}
+                error={fieldErrors.bio}
+                multiline
+                maxLength={MAX_BIO}
+              />
+              <FormError message={formError ?? undefined} />
+              {saved ? <Text style={styles.saved}>Saved.</Text> : null}
+              <Button title="Save" onPress={save} loading={saving} disabled={!changed} />
+            </>
+          )}
+          <Button title="Back to messages" onPress={goBack} disabled={saving} />
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, padding: spacing.md, backgroundColor: colors.background },
+  page: { flex: 1, backgroundColor: colors.background },
+  content: { flexGrow: 1, justifyContent: 'center', padding: spacing.md },
   card: {
     width: '100%',
     maxWidth: 520,
