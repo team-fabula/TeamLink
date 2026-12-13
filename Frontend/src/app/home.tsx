@@ -368,10 +368,11 @@ export default function Home() {
               contentContainerStyle={styles.messageList}
             >
               {messages.map((message) => {
+                const namesLoaded = Object.keys(participantNames).length > 0;
                 const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
                 const senderName =
                   currentUserId !== null && !isOwnMessage && message.senderId
-                    ? participantNames[message.senderId]
+                    ? (participantNames[message.senderId] ?? (namesLoaded ? 'Former member' : null))
                     : null;
                 return (
                   <View
@@ -504,7 +505,10 @@ export default function Home() {
           currentUserId={currentUserId}
           onClose={() => setGroupSettingsOpen(false)}
           onLeft={leftGroup}
-          onParticipantsChanged={(participants) => setParticipantNames(namesById(participants))}
+          // Merge, so people who just left or were removed keep their name on old messages.
+          onParticipantsChanged={(participants) =>
+            setParticipantNames((current) => ({ ...current, ...namesById(participants) }))
+          }
         />
       )}
     </View>
