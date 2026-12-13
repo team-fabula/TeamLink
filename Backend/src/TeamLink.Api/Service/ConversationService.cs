@@ -1,5 +1,6 @@
 using TeamLink.Api.EventBus;
 using TeamLink.Api.EventBus.Events.Conversations;
+using TeamLink.Api.EventBus.Events.Messages;
 using TeamLink.Api.Exceptions;
 using TeamLink.Api.Model;
 using TeamLink.Api.Repository;
@@ -267,6 +268,29 @@ public sealed class ConversationService : IConversationService
 
         var participants = await _repository.GetActiveParticipantsAsync(conversationId, ct);
         return participants.Select(p => new ParticipantResponse(p)).ToList();
+    }
+
+    public async Task MarkReadAsync(Guid userId, Guid conversationId, Guid? messageId, CancellationToken ct)
+    {
+        var joinedAt = await GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
+
+        var message = messageId.HasValue
+            ? await _repository.GetMessageForReadAsync(conversationId, messageId.Value, joinedAt, ct)
+              ?? throw ApiException.NotFound(ErrorCodes.MessageNotFound, "Message not found.")
+            : await _repository.GetLatestVisibleMessageAsync(conversationId, joinedAt, ct);
+
+        if (message is null)
+            return;
+
+        var readAt = DateTime.UtcNow;
+        var updated = await _repository.TryAdvanceLastReadAsync(
+            conversationId, userId, message.Id, message.CreatedAt, readAt, ct);
+
+        if (updated == 0)
+            return;
+
+        await _eventBus.PublishAsync(
+            new MessagesReadEvent(userId, conversationId, new[] { userId }, message.Id, readAt), ct);
     }
 
     public async Task<IEnumerable<Guid>> AddParticipantsAsync(
