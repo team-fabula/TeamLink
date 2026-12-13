@@ -7,7 +7,7 @@ export type RegisterInput = Omit<RegisterRequest, 'platform' | 'deviceInfo'>;
 
 // Keeps the new access token for later requests and passes the response on to the caller.
 function startSession(tokens: TokenResponse) {
-  setAccessToken(tokens.accessToken);
+  setAccessToken(tokens.accessToken, tokens.expiresIn);
   return tokens;
 }
 

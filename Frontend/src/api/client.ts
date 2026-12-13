@@ -18,13 +18,22 @@ export class ApiError extends Error {
 // The access token lives in memory only: it is gone on page reload and cannot be read from
 // localStorage by injected scripts. After a reload the refresh cookie gets a new one.
 let accessToken: string | null = null;
+let accessTokenExpiresAt: number | null = null;
 
-export function setAccessToken(token: string | null) {
+export function setAccessToken(token: string | null, expiresIn?: number) {
   accessToken = token;
+  accessTokenExpiresAt = token && expiresIn ? Date.now() + expiresIn * 1000 : null;
 }
 
 export function hasAccessToken() {
   return accessToken !== null;
+}
+
+export async function getValidAccessToken() {
+  if (!accessToken || !accessTokenExpiresAt || accessTokenExpiresAt <= Date.now() + 30_000) {
+    return (await refreshSession()).accessToken;
+  }
+  return accessToken;
 }
 
 interface RequestOptions {
@@ -78,11 +87,11 @@ let refreshing: Promise<TokenResponse> | null = null;
 export function refreshSession() {
   refreshing ??= send<TokenResponse>('/auth/refresh', { method: 'POST', skipAuth: true })
     .then((tokens) => {
-      accessToken = tokens.accessToken;
+      setAccessToken(tokens.accessToken, tokens.expiresIn);
       return tokens;
     })
     .catch((error) => {
-      accessToken = null;
+      setAccessToken(null);
       throw error;
     })
     .finally(() => {

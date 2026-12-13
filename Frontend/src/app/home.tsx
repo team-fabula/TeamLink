@@ -22,6 +22,7 @@ import {
   getMessageHistory,
   sendMessage,
 } from '@/api/conversations';
+import { createChatConnection } from '@/api/realtime';
 import { getCurrentUser, searchUsers } from '@/api/users';
 import type { Conversation, Message, MessagePage, Participant, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
@@ -31,6 +32,22 @@ import { useSession } from '@/features/auth/useSession';
 import { CreateGroupDialog } from '@/features/groups/CreateGroupDialog';
 import { GroupSettingsDialog } from '@/features/groups/GroupSettingsDialog';
 import { colors, fontSize, radius, spacing } from '@/theme';
+
+type RealtimeEvent = {
+  type: string;
+  conversationId: string | null;
+  payload?: { message?: Message };
+};
+
+function appendMessage(messages: Message[], message: Message) {
+  if (messages.some((item) => item.id === message.id)) return messages;
+  return [...messages, message];
+}
+
+function mergeMessageHistory(history: Message[], current: Message[]) {
+  const historyIds = new Set(history.map((message) => message.id));
+  return [...history, ...current.filter((message) => !historyIds.has(message.id))];
+}
 
 // Sender names shown above other people's messages, looked up by user id.
 function namesById(participants: Participant[]) {
@@ -81,6 +98,7 @@ export default function Home() {
   const [creatingUserId, setCreatingUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const messageScrollRef = useRef<ScrollViewInstance | null>(null);
+  const activeConversationIdRef = useRef<string | null>(null);
   const activeIdRef = useRef<string | null>(null); // lets a slow request see the chat changed
   const scrollOffsetRef = useRef(0);
   const contentHeightRef = useRef(0);
@@ -88,6 +106,80 @@ export default function Home() {
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
   const activeConversationId = selectedConversation?.id ?? null;
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversationId;
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (session !== 'signedIn') return;
+
+    const connection = createChatConnection();
+    let active = true;
+
+    const handleEvent = (event: RealtimeEvent) => {
+      const message = event.payload?.message;
+      const conversationId = event.conversationId;
+      if (event.type !== 'MessageSent' || !conversationId || !message) return;
+
+      if (activeConversationIdRef.current === conversationId) {
+        setMessages((current) => appendMessage(current, message));
+      }
+
+      setSelectedConversation((current) =>
+        current?.id === conversationId
+          ? { ...current, lastMessage: { content: message.content } }
+          : current,
+      );
+      setConversations((current) => {
+        const conversation = current.find((item) => item.id === conversationId);
+        if (!conversation) return current;
+
+        const updated = { ...conversation, lastMessage: { content: message.content } };
+        return [updated, ...current.filter((item) => item.id !== conversationId)];
+      });
+    };
+
+    connection.on('ReceiveEvent', handleEvent);
+    connection.onreconnected(() => {
+      if (!active) return;
+      const conversationId = activeConversationIdRef.current;
+
+      if (conversationId) {
+        getMessageHistory(conversationId)
+          .then((page) => {
+            if (!active || activeConversationIdRef.current !== conversationId) return;
+            setMessages((current) => mergeMessageHistory([...page.items].reverse(), current));
+            setMessageError(null);
+          })
+          .catch((cause: unknown) => {
+            if (active && activeConversationIdRef.current === conversationId) {
+              console.error('Could not reload messages after reconnect.', cause);
+            }
+          });
+      }
+
+      getConversations()
+        .then((latest) => {
+          if (!active) return;
+          setConversations(latest);
+          const selected = latest.find((conversation) => conversation.id === conversationId);
+          if (selected) setSelectedConversation(selected);
+        })
+        .catch((cause: unknown) => {
+          if (active) console.error('Could not refresh conversations after reconnect.', cause);
+        });
+    });
+    connection.start().catch((cause: unknown) => {
+      if (active) console.error('Could not connect to chat updates.', cause);
+    });
+
+    return () => {
+      active = false;
+      connection.off('ReceiveEvent', handleEvent);
+      void connection.stop();
+    };
+  }, [session]);
 
   useEffect(() => {
     if (session !== 'signedIn') return;
@@ -118,7 +210,7 @@ export default function Home() {
     getMessageHistory(activeConversationId)
       .then((page) => {
         if (cancelled) return;
-        setMessages([...page.items].reverse());
+        setMessages((current) => mergeMessageHistory([...page.items].reverse(), current));
         setOlderCursor(cursorOf(page));
       })
       .catch((cause: unknown) => {
@@ -269,7 +361,7 @@ export default function Home() {
     setSendError(null);
     try {
       const message = await sendMessage(activeConversationId, content);
-      setMessages((current) => [...current, message]);
+      setMessages((current) => appendMessage(current, message));
       setMessageError(null);
       const updatedConversation = {
         ...selectedConversation,
