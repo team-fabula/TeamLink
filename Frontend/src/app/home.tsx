@@ -41,6 +41,11 @@ function appendMessage(messages: Message[], message: Message) {
   return [...messages, message].slice(-50);
 }
 
+function mergeMessageHistory(history: Message[], current: Message[]) {
+  const historyIds = new Set(history.map((message) => message.id));
+  return [...history, ...current.filter((message) => !historyIds.has(message.id))].slice(-50);
+}
+
 export default function Home() {
   const router = useRouter();
   const session = useSession();
@@ -107,6 +112,35 @@ export default function Home() {
     };
 
     connection.on('ReceiveEvent', handleEvent);
+    connection.onreconnected(() => {
+      if (!active) return;
+      const conversationId = activeConversationIdRef.current;
+
+      if (conversationId) {
+        getMessageHistory(conversationId)
+          .then((page) => {
+            if (!active || activeConversationIdRef.current !== conversationId) return;
+            setMessages((current) => mergeMessageHistory([...page.items].reverse(), current));
+            setMessageError(null);
+          })
+          .catch((cause: unknown) => {
+            if (active && activeConversationIdRef.current === conversationId) {
+              console.error('Could not reload messages after reconnect.', cause);
+            }
+          });
+      }
+
+      getConversations()
+        .then((latest) => {
+          if (!active) return;
+          setConversations(latest);
+          const selected = latest.find((conversation) => conversation.id === conversationId);
+          if (selected) setSelectedConversation(selected);
+        })
+        .catch((cause: unknown) => {
+          if (active) console.error('Could not refresh conversations after reconnect.', cause);
+        });
+    });
     connection.start().catch((cause: unknown) => {
       if (active) console.error('Could not connect to chat updates.', cause);
     });
@@ -143,13 +177,9 @@ export default function Home() {
     getMessageHistory(activeConversationId)
       .then((page) => {
         if (!cancelled) {
-          const history = [...page.items].reverse();
-          setMessages((current) => {
-            const historyIds = new Set(history.map((message) => message.id));
-            return [...history, ...current.filter((message) => !historyIds.has(message.id))].slice(
-              -50,
-            );
-          });
+          setMessages((current) =>
+            mergeMessageHistory([...page.items].reverse(), current),
+          );
         }
       })
       .catch((cause: unknown) => {
