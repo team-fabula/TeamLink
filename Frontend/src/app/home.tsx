@@ -21,6 +21,7 @@ import {
   getMessageHistory,
   sendMessage,
 } from '@/api/conversations';
+import { createChatConnection } from '@/api/realtime';
 import { getCurrentUser, searchUsers } from '@/api/users';
 import type { Conversation, Message, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
@@ -59,6 +60,22 @@ export default function Home() {
   const isCompact = width < 760;
   const creating = creatingUserId !== null;
   const activeConversationId = selectedConversation?.id ?? null;
+
+  useEffect(() => {
+    if (session !== 'signedIn') return;
+
+    const connection = createChatConnection();
+    let active = true;
+
+    connection.start().catch((cause: unknown) => {
+      if (active) console.error('Could not connect to chat updates.', cause);
+    });
+
+    return () => {
+      active = false;
+      void connection.stop();
+    };
+  }, [session]);
 
   useEffect(() => {
     if (session !== 'signedIn') return;
