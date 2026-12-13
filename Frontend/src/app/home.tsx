@@ -22,12 +22,24 @@ import {
   sendMessage,
 } from '@/api/conversations';
 import { getCurrentUser, searchUsers } from '@/api/users';
-import type { Conversation, Message, PublicUser } from '@/api/types';
+import type { Conversation, Message, Participant, PublicUser } from '@/api/types';
 import { Button } from '@/components/Button';
 import { FormError } from '@/components/FormError';
 import { TextField } from '@/components/TextField';
 import { useSession } from '@/features/auth/useSession';
+import { CreateGroupDialog } from '@/features/groups/CreateGroupDialog';
+import { GroupSettingsDialog } from '@/features/groups/GroupSettingsDialog';
 import { colors, fontSize, radius, spacing } from '@/theme';
+
+// Sender names shown above other people's messages, looked up by user id.
+function namesById(participants: Participant[]) {
+  return Object.fromEntries(
+    participants.map((participant) => [
+      participant.userId,
+      `${participant.firstName} ${participant.lastName}`,
+    ]),
+  );
+}
 
 export default function Home() {
   const router = useRouter();
@@ -35,6 +47,8 @@ export default function Home() {
   const { width } = useWindowDimensions();
   const [showThread, setShowThread] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
@@ -97,14 +111,7 @@ export default function Home() {
     getConversationParticipants(activeConversationId)
       .then((participants) => {
         if (!cancelled) {
-          setParticipantNames(
-            Object.fromEntries(
-              participants.map((participant) => [
-                participant.userId,
-                `${participant.firstName} ${participant.lastName}`,
-              ]),
-            ),
-          );
+          setParticipantNames(namesById(participants));
         }
       })
       .catch(() => {
@@ -181,6 +188,26 @@ export default function Home() {
     }
   }
 
+  function groupCreated(conversation: Conversation) {
+    openConversation(conversation);
+    setConversations((current) => [
+      conversation,
+      ...current.filter((item) => item.id !== conversation.id),
+    ]);
+    setConversationError(null);
+    setCreateGroupOpen(false);
+    setShowThread(true);
+  }
+
+  function leftGroup(conversationId: string) {
+    setGroupSettingsOpen(false);
+    setConversations((current) => current.filter((item) => item.id !== conversationId));
+    setSelectedConversation(null);
+    setMessages([]);
+    setParticipantNames({});
+    setShowThread(false);
+  }
+
   async function sendCurrentMessage() {
     const content = draft.trim();
     if (!activeConversationId || !selectedConversation || !content || sending) return;
@@ -233,6 +260,7 @@ export default function Home() {
           </View>
           <View style={styles.newConversationButton}>
             <Button title="Start a conversation" onPress={openCreateDialog} disabled={sending} />
+            <Button title="New group" onPress={() => setCreateGroupOpen(true)} disabled={sending} />
           </View>
           <ScrollView style={styles.conversationList}>
             {loadingConversations ? (
@@ -300,6 +328,16 @@ export default function Home() {
           )}
           <View style={styles.threadHeader}>
             <Text style={styles.threadTitle}>{selectedConversation?.name ?? 'Your messages'}</Text>
+            {selectedConversation?.type === 'GROUP' && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={sending}
+                onPress={() => setGroupSettingsOpen(true)}
+                style={styles.headerAction}
+              >
+                <Text style={styles.backText}>Members</Text>
+              </Pressable>
+            )}
           </View>
           {!selectedConversation ? (
             <View style={styles.messageState}>
@@ -451,6 +489,24 @@ export default function Home() {
           </View>
         </View>
       </Modal>
+
+      {createGroupOpen && (
+        <CreateGroupDialog
+          currentUserId={currentUserId}
+          onClose={() => setCreateGroupOpen(false)}
+          onCreated={groupCreated}
+        />
+      )}
+
+      {groupSettingsOpen && selectedConversation?.type === 'GROUP' && (
+        <GroupSettingsDialog
+          conversation={selectedConversation}
+          currentUserId={currentUserId}
+          onClose={() => setGroupSettingsOpen(false)}
+          onLeft={leftGroup}
+          onParticipantsChanged={(participants) => setParticipantNames(namesById(participants))}
+        />
+      )}
     </View>
   );
 }
@@ -484,6 +540,7 @@ const styles = StyleSheet.create({
   signOut: { width: 100 },
   newConversationButton: {
     padding: spacing.md,
+    gap: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -570,6 +627,7 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
   },
   sendButton: { width: 96 },
+  headerAction: { position: 'absolute', right: 0, padding: spacing.sm },
   back: { position: 'absolute', top: spacing.md, left: spacing.md, padding: spacing.sm },
   backText: { color: colors.text, fontSize: fontSize.md, fontWeight: '600' },
   hidden: { display: 'none' },
