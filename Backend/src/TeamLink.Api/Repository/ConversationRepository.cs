@@ -84,7 +84,9 @@ public sealed class ConversationRepository : IConversationRepository
         return _db.ConversationParticipants
             .AsNoTracking()
             .Include(p => p.Conversation)
-            .SingleOrDefaultAsync(p => p.ConversationId == conversationId && p.UserId == userId && p.LeftAt == null, ct);
+            .SingleOrDefaultAsync(p => p.ConversationId == conversationId
+                                       && p.UserId == userId
+                                       && p.LeftAt == null, ct);
     }
 
     public Task<DateTime?> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct)
@@ -125,7 +127,41 @@ public sealed class ConversationRepository : IConversationRepository
 
     public void AddParticipant(ConversationParticipant participant) => _db.ConversationParticipants.Add(participant);
 
+    public Task<Message?> GetMessageForReadAsync(Guid conversationId, Guid messageId, DateTime visibleFrom, CancellationToken ct)
+    {
+        return _db.Messages
+            .AsNoTracking()
+            .SingleOrDefaultAsync(m => m.Id == messageId && m.ConversationId == conversationId && m.CreatedAt >= visibleFrom, ct);
+    }
+
+    public Task<Message?> GetLatestVisibleMessageAsync(Guid conversationId, DateTime visibleFrom, CancellationToken ct)
+    {
+        return _db.Messages
+            .AsNoTracking()
+            .Where(m => m.ConversationId == conversationId && m.CreatedAt >= visibleFrom)
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public Task<int> TryAdvanceLastReadAsync(
+        Guid conversationId, Guid userId, Guid messageId, DateTime messageCreatedAt, DateTime readAt, CancellationToken ct)
+    {
+        return _db.ConversationParticipants
+            .Where(p => p.ConversationId == conversationId
+                        && p.UserId == userId
+                        && p.LeftAt == null
+                        && (p.LastReadMessage == null
+                            || p.LastReadMessage.CreatedAt < messageCreatedAt
+                            || (p.LastReadMessage.CreatedAt == messageCreatedAt
+                                && p.LastReadMessage.Id.CompareTo(messageId) < 0)))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.LastReadMessageId, messageId)
+                .SetProperty(p => p.LastReadAt, readAt), ct);
+    }
+
     public void AddConversation(Conversation conversation) => _db.Conversations.Add(conversation);
+
 
     public async Task<int> SaveAsync(CancellationToken ct)
     {

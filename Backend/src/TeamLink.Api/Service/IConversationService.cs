@@ -18,4 +18,5 @@ public interface IConversationService
     Task<IReadOnlyCollection<Guid>> GetActiveParticipantIdsAsync(Guid conversationId, CancellationToken ct);
     Task<IEnumerable<ParticipantResponse>> GetParticipantsAsync(Guid userId, Guid conversationId, CancellationToken ct);
     Task<IEnumerable<Guid>> AddParticipantsAsync(Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct);
+    Task MarkReadAsync(Guid userId, Guid conversationId, Guid? messageId, CancellationToken ct);
 }

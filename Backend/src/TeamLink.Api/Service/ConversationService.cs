@@ -269,6 +269,27 @@ public sealed class ConversationService : IConversationService
         return participants.Select(p => new ParticipantResponse(p)).ToList();
     }
 
+    public async Task MarkReadAsync(Guid userId, Guid conversationId, Guid? messageId, CancellationToken ct)
+    {
+        var joinedAt = await GetActiveParticipantJoinedAtAsync(userId, conversationId, ct);
+
+        var message = messageId.HasValue
+            ? await _repository.GetMessageForReadAsync(conversationId, messageId.Value, joinedAt, ct)
+              ?? throw ApiException.NotFound(ErrorCodes.MessageNotFound, "Message not found.")
+            : await _repository.GetLatestVisibleMessageAsync(conversationId, joinedAt, ct);
+
+        if (message is null)
+            return;
+
+        var updated = await _repository.TryAdvanceLastReadAsync(
+            conversationId, userId, message.Id, message.CreatedAt, DateTime.UtcNow, ct);
+
+        if (updated == 0)
+            return;
+
+        // TODO(events): publish MessagesRead.
+    }
+
     public async Task<IEnumerable<Guid>> AddParticipantsAsync(
     Guid userId, Guid conversationId, AddParticipantsRequest request, CancellationToken ct)
     {

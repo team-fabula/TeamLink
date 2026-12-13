@@ -210,6 +210,24 @@ public sealed class ConversationController : ControllerBase
         var result = await _conversationService.AddParticipantsAsync(userId, conversationId, request, ct);
         return Ok(result);
     }
+    
+    /// <summary>Marks a conversation as read up to a message, or up to the latest visible message when none is given.</summary>
+    /// <response code="204">The read position was recorded, or was already at or past the requested message.</response>
+    /// <response code="401">Authentication is missing or invalid (<c>UNAUTHORIZED</c> or <c>INVALID_TOKEN</c>).</response>
+    /// <response code="404">The conversation, or the requested message, was not found or is not accessible (<c>CONVERSATION_NOT_FOUND</c> or <c>MESSAGE_NOT_FOUND</c>).</response>
+    /// <response code="500">An unexpected server error occurred (<c>INTERNAL_ERROR</c>).</response>
+    [HttpPut("{conversationId:guid}/read")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status500InternalServerError, "application/problem+json")]
+    public async Task<IActionResult> MarkRead(
+        Guid conversationId, [FromBody] MarkReadRequest? request, CancellationToken ct)
+    {
+        var (userId, _) = User.GetSessionInfo();
+        await _conversationService.MarkReadAsync(userId, conversationId, request?.MessageId, ct);
+        return NoContent();
+    }
 
     /// <summary>Sends a message to a conversation.</summary>
     /// <response code="201">The newly created message.</response>

@@ -14,7 +14,9 @@ public interface IConversationRepository
     Task CommitTransactionAsync(IDbContextTransaction transaction, CancellationToken ct);
     void AddConversation(Conversation conversation);
     Task<int> SaveAsync(CancellationToken ct);
-
+    Task<Message?> GetMessageForReadAsync(Guid conversationId, Guid messageId, DateTime visibleFrom, CancellationToken ct);
+    Task<Message?> GetLatestVisibleMessageAsync(Guid conversationId, DateTime visibleFrom, CancellationToken ct);
+    Task<int> TryAdvanceLastReadAsync(Guid conversationId, Guid userId, Guid messageId, DateTime messageCreatedAt, DateTime readAt, CancellationToken ct);
     Task<ConversationParticipant?> GetActiveParticipantAsync(Guid userId, Guid conversationId, CancellationToken ct);
     Task<DateTime?> GetActiveParticipantJoinedAtAsync(Guid userId, Guid conversationId, CancellationToken ct);
     Task<IReadOnlyCollection<Guid>> GetActiveParticipantIdsAsync(Guid conversationId, CancellationToken ct);
