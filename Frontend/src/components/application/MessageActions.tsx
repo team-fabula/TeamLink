@@ -76,6 +76,8 @@ export function MessageActionControls({
     onChangeReaction,
     canPin,
     onSetPinned,
+    canDelete,
+    onDelete,
     onTogglePopover,
     onClosePopover,
 }: {
@@ -88,6 +90,8 @@ export function MessageActionControls({
     onChangeReaction: (reactionType: ReactionType | null) => Promise<void>;
     canPin: boolean;
     onSetPinned: (isPinned: boolean) => Promise<void>;
+    canDelete: boolean;
+    onDelete: () => Promise<void>;
     onTogglePopover: (type: MessagePopoverType) => void;
     onClosePopover: () => void;
 }) {
@@ -99,9 +103,12 @@ export function MessageActionControls({
     const [reactionError, setReactionError] = useState<string | null>(null);
     const [isChangingPin, setIsChangingPin] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const isActionPending = isSavingReaction || isChangingPin || isDeleting;
 
     async function handleReactionSelection(reactionType: ReactionType) {
-        if (isSavingReaction || !canReact) return;
+        if (isActionPending || !canReact) return;
 
         setReactionError(null);
         setIsSavingReaction(true);
@@ -120,7 +127,7 @@ export function MessageActionControls({
     }
 
     async function handlePinToggle() {
-        if (isChangingPin || !canPin) return;
+        if (isActionPending || !canPin) return;
 
         setPinError(null);
         setIsChangingPin(true);
@@ -131,6 +138,23 @@ export function MessageActionControls({
             setPinError(cause instanceof Error ? cause.message : 'Could not update the pin.');
         } finally {
             setIsChangingPin(false);
+        }
+    }
+
+    async function handleDelete() {
+        if (isActionPending || !canDelete) return;
+
+        setDeleteError(null);
+        setIsDeleting(true);
+        try {
+            await onDelete();
+            onClosePopover();
+        } catch (cause) {
+            setDeleteError(
+                cause instanceof Error ? cause.message : 'Could not delete the message.',
+            );
+        } finally {
+            setIsDeleting(false);
         }
     }
 
@@ -159,7 +183,7 @@ export function MessageActionControls({
                             onSelectReaction={(reactionType) =>
                                 void handleReactionSelection(reactionType)
                             }
-                            disabled={isSavingReaction || !canReact}
+                            disabled={isActionPending || !canReact}
                         />
                         {reactionError ? (
                             <Text className="px-2 pb-1 text-xs text-destructive">
@@ -202,7 +226,7 @@ export function MessageActionControls({
                         ) : null}
                         <Button
                             variant="ghost"
-                            disabled={isChangingPin || !canPin}
+                            disabled={isActionPending || !canPin}
                             onPress={() => void handlePinToggle()}
                             className="h-9 w-full flex-row justify-start gap-2 rounded-lg px-3"
                         >
@@ -215,11 +239,18 @@ export function MessageActionControls({
                         {isOwnMessage ? (
                             <Button
                                 variant="ghost"
+                                disabled={isActionPending || !canDelete}
+                                onPress={() => void handleDelete()}
                                 className="h-9 w-full flex-row justify-start gap-2 rounded-lg px-3"
                             >
                                 <Trash2 size={15} color={destructive} className="text-destructive" />
-                                <Text className="text-destructive">Delete</Text>
+                                <Text className="text-destructive">
+                                    {isDeleting ? 'Deleting...' : 'Delete'}
+                                </Text>
                             </Button>
+                        ) : null}
+                        {deleteError ? (
+                            <Text className="px-3 py-1 text-xs text-destructive">{deleteError}</Text>
                         ) : null}
                     </View>
                 ) : null}
@@ -244,6 +275,8 @@ export function MessageActionSheet({
     onSelectReaction,
     canPin,
     onSetPinned,
+    canDelete,
+    onDelete,
     onClose,
 }: {
     message: MessageActionSheetMessage | null;
@@ -252,6 +285,8 @@ export function MessageActionSheet({
     onSelectReaction: (reactionType: ReactionType | null) => Promise<void>;
     canPin: boolean;
     onSetPinned: (isPinned: boolean) => Promise<void>;
+    canDelete: boolean;
+    onDelete: () => Promise<void>;
     onClose: () => void;
 }) {
     const { height } = useWindowDimensions();
@@ -262,6 +297,9 @@ export function MessageActionSheet({
     const [reactionError, setReactionError] = useState<string | null>(null);
     const [isChangingPin, setIsChangingPin] = useState(false);
     const [pinError, setPinError] = useState<string | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const isActionPending = isSelectingReaction || isChangingPin || isDeleting;
     const messageId = message?.id;
     const [dismissingMessageId, setDismissingMessageId] = useState<string | null>(null);
     const isDismissing = messageId !== undefined && messageId === dismissingMessageId;
@@ -363,7 +401,7 @@ export function MessageActionSheet({
     if (!message) return null;
 
     async function handleReactionSelection(reactionType: ReactionType) {
-        if (isSelectingReaction || !canReact) return;
+        if (isActionPending || !canReact) return;
 
         setReactionError(null);
         setIsSelectingReaction(true);
@@ -382,7 +420,7 @@ export function MessageActionSheet({
     }
 
     async function handlePinToggle() {
-        if (!message || isChangingPin || !canPin) return;
+        if (!message || isActionPending || !canPin) return;
 
         setPinError(null);
         setIsChangingPin(true);
@@ -393,6 +431,23 @@ export function MessageActionSheet({
             setPinError(cause instanceof Error ? cause.message : 'Could not update the pin.');
         } finally {
             setIsChangingPin(false);
+        }
+    }
+
+    async function handleDelete() {
+        if (!message || isActionPending || !canDelete) return;
+
+        setDeleteError(null);
+        setIsDeleting(true);
+        try {
+            await onDelete();
+            dismiss();
+        } catch (cause) {
+            setDeleteError(
+                cause instanceof Error ? cause.message : 'Could not delete the message.',
+            );
+        } finally {
+            setIsDeleting(false);
         }
     }
 
@@ -434,7 +489,7 @@ export function MessageActionSheet({
                         <ReactionPicker
                             selectedReaction={selectedReaction}
                             onSelectReaction={(reactionType) => void handleReactionSelection(reactionType)}
-                            disabled={isSelectingReaction || !canReact}
+                            disabled={isActionPending || !canReact}
                             compact
                         />
                     </View>
@@ -452,7 +507,7 @@ export function MessageActionSheet({
                     ) : null}
                     <Button
                         variant="ghost"
-                        disabled={isChangingPin || !canPin}
+                        disabled={isActionPending || !canPin}
                         onPress={() => void handlePinToggle()}
                         className="h-11 w-full flex-row justify-start gap-3 rounded-lg px-3"
                     >
@@ -465,11 +520,18 @@ export function MessageActionSheet({
                     {message.own ? (
                         <Button
                             variant="ghost"
+                            disabled={isActionPending || !canDelete}
+                            onPress={() => void handleDelete()}
                             className="h-11 w-full flex-row justify-start gap-3 rounded-lg px-3"
                         >
                             <Trash2 size={17} color={destructive} className="text-destructive" />
-                            <Text className="text-destructive">Delete</Text>
+                            <Text className="text-destructive">
+                                {isDeleting ? 'Deleting...' : 'Delete'}
+                            </Text>
                         </Button>
+                    ) : null}
+                    {deleteError ? (
+                        <Text className="mb-2 text-sm text-destructive">{deleteError}</Text>
                     ) : null}
                 </Animated.View>
             </View>

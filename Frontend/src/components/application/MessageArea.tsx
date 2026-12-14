@@ -40,6 +40,7 @@ type MessageListProps = {
     onLoadOlder: () => Promise<void>;
     onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
     onSetMessagePinned: (messageId: string, isPinned: boolean) => Promise<void>;
+    onDeleteMessage: (messageId: string) => Promise<void>;
 };
 
 function formatMessageTime(createdAt: string) {
@@ -75,6 +76,7 @@ function MessageRow({
     onOpenCompactMenu,
     onChangeReaction,
     onSetMessagePinned,
+    onDeleteMessage,
     onToggleMessageActions,
     onToggleMessagePopover,
     onCloseMessagePopover,
@@ -89,6 +91,7 @@ function MessageRow({
     onOpenCompactMenu: (messageId: string) => void;
     onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
     onSetMessagePinned: (messageId: string, isPinned: boolean) => Promise<void>;
+    onDeleteMessage: (messageId: string) => Promise<void>;
     onToggleMessageActions: (messageId: string) => void;
     onToggleMessagePopover: (messageId: string, type: MessagePopoverType) => void;
     onCloseMessagePopover: () => void;
@@ -111,12 +114,14 @@ function MessageRow({
             : message.reactions.find((reaction) => reaction.userId === currentUserId)
                   ?.reactionType ?? null;
     const mutedForeground = useCSSVariable('--color-muted-foreground');
-    const reactions = REACTION_OPTIONS.map((option) => ({
-        ...option,
-        count: message.reactions.filter(
-            (reaction) => reaction.reactionType === option.type,
-        ).length,
-    })).filter((reaction) => reaction.count > 0);
+    const reactions = message.isDeleted
+        ? []
+        : REACTION_OPTIONS.map((option) => ({
+              ...option,
+              count: message.reactions.filter(
+                  (reaction) => reaction.reactionType === option.type,
+              ).length,
+          })).filter((reaction) => reaction.count > 0);
 
     return (
         <Pressable
@@ -151,7 +156,7 @@ function MessageRow({
                     <Text
                         className={`leading-5 text-sm ${isOwnMessage ? 'text-primary-foreground' : ''} ${message.isDeleted ? 'italic' : ''}`}
                     >
-                        {message.isDeleted ? 'This message was deleted.' : (message.content ?? '')}
+                        {message.isDeleted ? 'This message was deleted' : (message.content ?? '')}
                     </Text>
                 </Pressable>
 
@@ -171,6 +176,8 @@ function MessageRow({
                             onChangeReaction(message.id, reactionType)
                         }
                         onSetPinned={(isPinned) => onSetMessagePinned(message.id, isPinned)}
+                        canDelete={currentUserId !== null && isOwnMessage && !message.isDeleted}
+                        onDelete={() => onDeleteMessage(message.id)}
                         onTogglePopover={(type) => onToggleMessagePopover(message.id, type)}
                         onClosePopover={onCloseMessagePopover}
                     />
@@ -216,6 +223,7 @@ export function MessageList({
     onLoadOlder,
     onChangeReaction,
     onSetMessagePinned,
+    onDeleteMessage,
 }: MessageListProps) {
     const { width } = useWindowDimensions();
     const isCompact = Platform.OS !== 'web' || width < 768;
@@ -271,6 +279,18 @@ export function MessageList({
             throw new Error('Sign in before pinning messages.');
         }
         await onSetMessagePinned(compactActionMessage.id, isPinned);
+    }
+
+    async function deleteCompactMessage() {
+        if (
+            !compactActionMessage ||
+            !currentUserId ||
+            compactActionMessage.senderId !== currentUserId ||
+            compactActionMessage.isDeleted
+        ) {
+            throw new Error('You can only delete your own active messages.');
+        }
+        await onDeleteMessage(compactActionMessage.id);
     }
 
     // Scroll behavior logic
@@ -469,6 +489,7 @@ export function MessageList({
                         onOpenCompactMenu={openCompactMenu}
                         onChangeReaction={onChangeReaction}
                         onSetMessagePinned={onSetMessagePinned}
+                        onDeleteMessage={onDeleteMessage}
                         onToggleMessageActions={toggleMessageActions}
                         onToggleMessagePopover={toggleMessagePopover}
                         onCloseMessagePopover={closeMessagePopover}
@@ -482,6 +503,12 @@ export function MessageList({
                 onSelectReaction={changeCompactMessageReaction}
                 canPin={currentUserId !== null && !compactActionMessage?.isDeleted}
                 onSetPinned={changeCompactMessagePin}
+                canDelete={
+                    currentUserId !== null &&
+                    compactActionMessage?.senderId === currentUserId &&
+                    !compactActionMessage.isDeleted
+                }
+                onDelete={deleteCompactMessage}
                 onClose={dismissMessageActions}
             />
         </View>
