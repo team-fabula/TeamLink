@@ -84,6 +84,7 @@ export default function Home() {
   const [editDraft, setEditDraft] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [deleteConfirmMessageId, setDeleteConfirmMessageId] = useState<string | null>(null);
   const [participantNames, setParticipantNames] = useState<Record<string, string>>({});
   const [messageListReady, setMessageListReady] = useState(false);
   const [olderCursor, setOlderCursor] = useState<HistoryCursor | null>(null);
@@ -263,6 +264,7 @@ export default function Home() {
       setEditingMessageId(null);
       setEditDraft('');
       setEditError(null);
+      setDeleteConfirmMessageId(null);
       setParticipantNames({});
       setLoadingMessages(true);
       setMessageError(null);
@@ -280,6 +282,7 @@ export default function Home() {
   }
 
   function startEditingMessage(message: Message) {
+    setDeleteConfirmMessageId(null);
     setEditingMessageId(message.id);
     setEditDraft(message.content ?? '');
     setEditError(null);
@@ -289,6 +292,15 @@ export default function Home() {
     setEditingMessageId(null);
     setEditDraft('');
     setEditError(null);
+  }
+
+  function confirmDeleteMessage(messageId: string) {
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === messageId ? { ...message, content: null, isDeleted: true } : message,
+      ),
+    );
+    setDeleteConfirmMessageId(null);
   }
 
   async function saveMessageEdit(messageId: string) {
@@ -649,11 +661,34 @@ export default function Home() {
                           {message.isDeleted ? 'This message was deleted.' : message.content}
                         </Text>
                         {isOwnMessage && !message.isDeleted && (
-                          <Button
-                            title="Edit"
-                            onPress={() => startEditingMessage(message)}
-                            disabled={savingEdit || editingMessageId !== null}
-                          />
+                          deleteConfirmMessageId === message.id ? (
+                            <View style={styles.deletePrompt}>
+                              <Text style={styles.deletePromptText}>Delete this message?</Text>
+                              <View style={styles.messageActions}>
+                                <Button
+                                  title="Delete"
+                                  onPress={() => confirmDeleteMessage(message.id)}
+                                />
+                                <Button
+                                  title="Cancel"
+                                  onPress={() => setDeleteConfirmMessageId(null)}
+                                />
+                              </View>
+                            </View>
+                          ) : (
+                            <View style={styles.messageActions}>
+                              <Button
+                                title="Edit"
+                                onPress={() => startEditingMessage(message)}
+                                disabled={savingEdit || editingMessageId !== null}
+                              />
+                              <Button
+                                title="Delete"
+                                onPress={() => setDeleteConfirmMessageId(message.id)}
+                                disabled={savingEdit || editingMessageId !== null}
+                              />
+                            </View>
+                          )
                         )}
                       </>
                     )}
@@ -879,6 +914,9 @@ const styles = StyleSheet.create({
   otherMessage: { alignSelf: 'flex-start' },
   ownMessageText: { color: colors.onAccent },
   messageContent: { color: colors.text, fontSize: fontSize.md },
+  messageActions: { flexDirection: 'row', gap: spacing.sm },
+  deletePrompt: { gap: spacing.xs },
+  deletePromptText: { color: colors.text, fontSize: fontSize.sm },
   editInput: {
     minWidth: 220,
     minHeight: 48,
