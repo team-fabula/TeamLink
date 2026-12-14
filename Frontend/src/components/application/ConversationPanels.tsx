@@ -350,6 +350,7 @@ export function ConversationDetailsPanel({
 export function ConversationHeader({
     conversation,
     pinnedCount = 0,
+    pinnedCountError = null,
     onBack,
     onSearch,
     onShowPinned,
@@ -357,6 +358,7 @@ export function ConversationHeader({
 }: {
     conversation: Conversation;
     pinnedCount?: number;
+    pinnedCountError?: string | null;
     onBack: () => void;
     onSearch: () => void;
     onShowPinned: () => void;
@@ -407,7 +409,16 @@ export function ConversationHeader({
                     >
                         <Pin size={20} color={mutedForeground} className="text-muted-foreground" />
                     </Button>
-                    {pinnedCount > 0 ? (
+                    {pinnedCountError ? (
+                        <View className="absolute -right-1 -top-1 min-w-4 items-center rounded-full bg-destructive px-1">
+                            <Text
+                                accessibilityLabel="Pinned message count unavailable"
+                                className="text-[9px] font-semibold text-white"
+                            >
+                                !
+                            </Text>
+                        </View>
+                    ) : pinnedCount > 0 ? (
                         <View className="absolute -right-1 -top-1 min-w-4 items-center rounded-full bg-primary px-1">
                             <Text className="text-[9px] font-semibold text-primary-foreground">
                                 {pinnedCount}

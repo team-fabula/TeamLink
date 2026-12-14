@@ -74,6 +74,8 @@ export function MessageActionControls({
     selectedReaction,
     canReact,
     onChangeReaction,
+    canPin,
+    onSetPinned,
     onTogglePopover,
     onClosePopover,
 }: {
@@ -84,6 +86,8 @@ export function MessageActionControls({
     selectedReaction: ReactionType | null;
     canReact: boolean;
     onChangeReaction: (reactionType: ReactionType | null) => Promise<void>;
+    canPin: boolean;
+    onSetPinned: (isPinned: boolean) => Promise<void>;
     onTogglePopover: (type: MessagePopoverType) => void;
     onClosePopover: () => void;
 }) {
@@ -93,6 +97,8 @@ export function MessageActionControls({
     const isActionsOpen = openPopover === 'actions';
     const [isSavingReaction, setIsSavingReaction] = useState(false);
     const [reactionError, setReactionError] = useState<string | null>(null);
+    const [isChangingPin, setIsChangingPin] = useState(false);
+    const [pinError, setPinError] = useState<string | null>(null);
 
     async function handleReactionSelection(reactionType: ReactionType) {
         if (isSavingReaction || !canReact) return;
@@ -110,6 +116,21 @@ export function MessageActionControls({
             );
         } finally {
             setIsSavingReaction(false);
+        }
+    }
+
+    async function handlePinToggle() {
+        if (isChangingPin || !canPin) return;
+
+        setPinError(null);
+        setIsChangingPin(true);
+        try {
+            await onSetPinned(!message.isPinned);
+            onClosePopover();
+        } catch (cause) {
+            setPinError(cause instanceof Error ? cause.message : 'Could not update the pin.');
+        } finally {
+            setIsChangingPin(false);
         }
     }
 
@@ -181,11 +202,16 @@ export function MessageActionControls({
                         ) : null}
                         <Button
                             variant="ghost"
+                            disabled={isChangingPin || !canPin}
+                            onPress={() => void handlePinToggle()}
                             className="h-9 w-full flex-row justify-start gap-2 rounded-lg px-3"
                         >
                             <Pin size={15} color={mutedForeground} className="text-muted-foreground" />
-                            <Text>{message.isPinned ? 'Unpin' : 'Pin'}</Text>
+                            <Text>{isChangingPin ? 'Updating...' : message.isPinned ? 'Unpin' : 'Pin'}</Text>
                         </Button>
+                        {pinError ? (
+                            <Text className="px-3 py-1 text-xs text-destructive">{pinError}</Text>
+                        ) : null}
                         {isOwnMessage ? (
                             <Button
                                 variant="ghost"
@@ -207,6 +233,7 @@ export type MessageActionSheetMessage = {
     author: string;
     time: string;
     own: boolean;
+    isDeleted: boolean;
     isPinned: boolean;
 };
 
@@ -215,12 +242,16 @@ export function MessageActionSheet({
     selectedReaction,
     canReact,
     onSelectReaction,
+    canPin,
+    onSetPinned,
     onClose,
 }: {
     message: MessageActionSheetMessage | null;
     selectedReaction: ReactionType | null;
     canReact: boolean;
     onSelectReaction: (reactionType: ReactionType | null) => Promise<void>;
+    canPin: boolean;
+    onSetPinned: (isPinned: boolean) => Promise<void>;
     onClose: () => void;
 }) {
     const { height } = useWindowDimensions();
@@ -229,6 +260,8 @@ export function MessageActionSheet({
     const [backdropOpacity] = useState(() => new Animated.Value(0));
     const [isSelectingReaction, setIsSelectingReaction] = useState(false);
     const [reactionError, setReactionError] = useState<string | null>(null);
+    const [isChangingPin, setIsChangingPin] = useState(false);
+    const [pinError, setPinError] = useState<string | null>(null);
     const messageId = message?.id;
     const [dismissingMessageId, setDismissingMessageId] = useState<string | null>(null);
     const isDismissing = messageId !== undefined && messageId === dismissingMessageId;
@@ -348,6 +381,21 @@ export function MessageActionSheet({
         }
     }
 
+    async function handlePinToggle() {
+        if (!message || isChangingPin || !canPin) return;
+
+        setPinError(null);
+        setIsChangingPin(true);
+        try {
+            await onSetPinned(!message.isPinned);
+            dismiss();
+        } catch (cause) {
+            setPinError(cause instanceof Error ? cause.message : 'Could not update the pin.');
+        } finally {
+            setIsChangingPin(false);
+        }
+    }
+
     return (
         <Modal
             visible
@@ -404,11 +452,16 @@ export function MessageActionSheet({
                     ) : null}
                     <Button
                         variant="ghost"
+                        disabled={isChangingPin || !canPin}
+                        onPress={() => void handlePinToggle()}
                         className="h-11 w-full flex-row justify-start gap-3 rounded-lg px-3"
                     >
                         <Pin size={17} color={mutedForeground} className="text-muted-foreground" />
-                        <Text>{message.isPinned ? 'Unpin' : 'Pin'}</Text>
+                        <Text>{isChangingPin ? 'Updating...' : message.isPinned ? 'Unpin' : 'Pin'}</Text>
                     </Button>
+                    {pinError ? (
+                        <Text className="mb-2 text-sm text-destructive">{pinError}</Text>
+                    ) : null}
                     {message.own ? (
                         <Button
                             variant="ghost"

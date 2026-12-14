@@ -1,4 +1,4 @@
-import { Send } from 'lucide-react-native';
+import { Pin, Send } from 'lucide-react-native';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import {
     ActivityIndicator,
@@ -39,6 +39,7 @@ type MessageListProps = {
     olderError: string | null;
     onLoadOlder: () => Promise<void>;
     onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
+    onSetMessagePinned: (messageId: string, isPinned: boolean) => Promise<void>;
 };
 
 function formatMessageTime(createdAt: string) {
@@ -73,6 +74,7 @@ function MessageRow({
     onMessageHover,
     onOpenCompactMenu,
     onChangeReaction,
+    onSetMessagePinned,
     onToggleMessageActions,
     onToggleMessagePopover,
     onCloseMessagePopover,
@@ -86,6 +88,7 @@ function MessageRow({
     onMessageHover: (messageId: string) => void;
     onOpenCompactMenu: (messageId: string) => void;
     onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
+    onSetMessagePinned: (messageId: string, isPinned: boolean) => Promise<void>;
     onToggleMessageActions: (messageId: string) => void;
     onToggleMessagePopover: (messageId: string, type: MessagePopoverType) => void;
     onCloseMessagePopover: () => void;
@@ -107,6 +110,7 @@ function MessageRow({
             ? null
             : message.reactions.find((reaction) => reaction.userId === currentUserId)
                   ?.reactionType ?? null;
+    const mutedForeground = useCSSVariable('--color-muted-foreground');
     const reactions = REACTION_OPTIONS.map((option) => ({
         ...option,
         count: message.reactions.filter(
@@ -138,12 +142,12 @@ function MessageRow({
                     style={{ maxWidth: '78%' }}
                     className={`rounded-2xl px-4 py-3 ${isOwnMessage ? 'rounded-tr-sm bg-primary' : 'rounded-tl-sm bg-muted'}`}
                 >
-                    {/* {pinnedMessageIds.includes(message.id) ? (
+                    {message.isPinned ? (
                         <View className="mb-1 flex-row items-center gap-1">
                             <Pin size={12} color={mutedForeground} className="text-muted-foreground" />
                             <Text className="text-[10px] text-muted-foreground">Pinned</Text>
                         </View>
-                    ) : null} */}
+                    ) : null}
                     <Text
                         className={`leading-5 text-sm ${isOwnMessage ? 'text-primary-foreground' : ''} ${message.isDeleted ? 'italic' : ''}`}
                     >
@@ -162,9 +166,11 @@ function MessageRow({
                         openPopover={messagePopover}
                         selectedReaction={selectedReaction}
                         canReact={currentUserId !== null && !message.isDeleted}
+                        canPin={currentUserId !== null && !message.isDeleted}
                         onChangeReaction={(reactionType) =>
                             onChangeReaction(message.id, reactionType)
                         }
+                        onSetPinned={(isPinned) => onSetMessagePinned(message.id, isPinned)}
                         onTogglePopover={(type) => onToggleMessagePopover(message.id, type)}
                         onClosePopover={onCloseMessagePopover}
                     />
@@ -209,6 +215,7 @@ export function MessageList({
     olderError,
     onLoadOlder,
     onChangeReaction,
+    onSetMessagePinned,
 }: MessageListProps) {
     const { width } = useWindowDimensions();
     const isCompact = Platform.OS !== 'web' || width < 768;
@@ -247,6 +254,7 @@ export function MessageList({
                   own:
                       currentUserId !== null &&
                       compactActionMessage.senderId === currentUserId,
+                  isDeleted: compactActionMessage.isDeleted,
                   isPinned: compactActionMessage.isPinned,
               }
             : null;
@@ -256,6 +264,13 @@ export function MessageList({
             throw new Error('Sign in before reacting to messages.');
         }
         await onChangeReaction(compactActionMessage.id, reactionType);
+    }
+
+    async function changeCompactMessagePin(isPinned: boolean) {
+        if (!compactActionMessage || !currentUserId) {
+            throw new Error('Sign in before pinning messages.');
+        }
+        await onSetMessagePinned(compactActionMessage.id, isPinned);
     }
 
     // Scroll behavior logic
@@ -453,6 +468,7 @@ export function MessageList({
                         onMessageHover={handleMessageHover}
                         onOpenCompactMenu={openCompactMenu}
                         onChangeReaction={onChangeReaction}
+                        onSetMessagePinned={onSetMessagePinned}
                         onToggleMessageActions={toggleMessageActions}
                         onToggleMessagePopover={toggleMessagePopover}
                         onCloseMessagePopover={closeMessagePopover}
@@ -464,6 +480,8 @@ export function MessageList({
                 selectedReaction={compactSelectedReaction}
                 canReact={currentUserId !== null && !compactActionMessage?.isDeleted}
                 onSelectReaction={changeCompactMessageReaction}
+                canPin={currentUserId !== null && !compactActionMessage?.isDeleted}
+                onSetPinned={changeCompactMessagePin}
                 onClose={dismissMessageActions}
             />
         </View>
