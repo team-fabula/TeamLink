@@ -17,6 +17,7 @@ import { logout } from '@/api/auth';
 import {
   type HistoryCursor,
   createPrivateConversation,
+  editMessage,
   getConversations,
   getConversationParticipants,
   getMessageHistory,
@@ -81,6 +82,8 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [participantNames, setParticipantNames] = useState<Record<string, string>>({});
   const [messageListReady, setMessageListReady] = useState(false);
   const [olderCursor, setOlderCursor] = useState<HistoryCursor | null>(null);
@@ -243,6 +246,7 @@ export default function Home() {
       setMessages([]);
       setEditingMessageId(null);
       setEditDraft('');
+      setEditError(null);
       setParticipantNames({});
       setLoadingMessages(true);
       setMessageError(null);
@@ -262,22 +266,37 @@ export default function Home() {
   function startEditingMessage(message: Message) {
     setEditingMessageId(message.id);
     setEditDraft(message.content ?? '');
+    setEditError(null);
   }
 
   function cancelEditingMessage() {
     setEditingMessageId(null);
     setEditDraft('');
+    setEditError(null);
   }
 
-  function saveMessageEdit(messageId: string) {
+  async function saveMessageEdit(messageId: string) {
     const content = editDraft.trim();
-    if (!content) return;
+    const conversationId = activeConversationId;
+    if (!content || !conversationId || savingEdit) return;
 
-    // Keep this local until the edit API is connected in the next step.
-    setMessages((current) =>
-      current.map((message) => (message.id === messageId ? { ...message, content } : message)),
-    );
-    cancelEditingMessage();
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const updatedMessage = await editMessage(conversationId, messageId, content);
+      if (activeIdRef.current !== conversationId) return;
+
+      setMessages((current) =>
+        current.map((message) => (message.id === messageId ? updatedMessage : message)),
+      );
+      cancelEditingMessage();
+    } catch (cause) {
+      if (activeIdRef.current === conversationId) {
+        setEditError(cause instanceof Error ? cause.message : 'Could not edit this message.');
+      }
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function signOut() {
@@ -583,18 +602,27 @@ export default function Home() {
                         <TextInput
                           accessibilityLabel="Edit message"
                           value={editDraft}
-                          onChangeText={setEditDraft}
+                          onChangeText={(value) => {
+                            setEditDraft(value);
+                            setEditError(null);
+                          }}
                           multiline
                           maxLength={4000}
                           style={styles.editInput}
                         />
+                        <FormError message={editError ?? undefined} />
                         <View style={styles.editControls}>
                           <Button
                             title="Save"
-                            onPress={() => saveMessageEdit(message.id)}
+                            onPress={() => void saveMessageEdit(message.id)}
+                            loading={savingEdit}
                             disabled={!editDraft.trim()}
                           />
-                          <Button title="Cancel" onPress={cancelEditingMessage} />
+                          <Button
+                            title="Cancel"
+                            onPress={cancelEditingMessage}
+                            disabled={savingEdit}
+                          />
                         </View>
                       </>
                     ) : (
@@ -603,7 +631,11 @@ export default function Home() {
                           {message.isDeleted ? 'This message was deleted.' : message.content}
                         </Text>
                         {isOwnMessage && !message.isDeleted && (
-                          <Button title="Edit" onPress={() => startEditingMessage(message)} />
+                          <Button
+                            title="Edit"
+                            onPress={() => startEditingMessage(message)}
+                            disabled={savingEdit || editingMessageId !== null}
+                          />
                         )}
                       </>
                     )}
