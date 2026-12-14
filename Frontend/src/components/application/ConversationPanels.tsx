@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { getInitials } from '@/lib/initials';
 import { logout } from '@/api/auth';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import {
     ConversationDetailsHeader,
     GroupActionsSection,
@@ -210,6 +210,8 @@ export function NavigationRail({ className, initials }: { className: string; ini
     const primary = useCSSVariable('--color-primary');
 
     const router = useRouter();
+    const pathname = usePathname();
+    const isProfileRoute = pathname === '/profile' || pathname === '/settings';
 
     async function signOut() {
         try {
@@ -224,7 +226,11 @@ export function NavigationRail({ className, initials }: { className: string; ini
     return (
         <View className={`flex-col items-center py-5 ${className}`}>
             <View className="gap-3">
-                <RailButton label="Inbox" selected>
+                <RailButton
+                    label="Inbox"
+                    selected={pathname === '/messaging'}
+                    onPress={() => router.navigate('/messaging')}
+                >
                     <Inbox size={19} color={primary} className="text-primary" />
                 </RailButton>
             </View>
@@ -232,7 +238,11 @@ export function NavigationRail({ className, initials }: { className: string; ini
                 <RailButton label="Logout" onPress={() => void signOut()}>
                     <LogOut size={19} color={mutedForeground} className="text-muted-foreground" />
                 </RailButton>
-                <RailButton label="Settings">
+                <RailButton
+                    label="Settings"
+                    selected={isProfileRoute}
+                    onPress={() => router.navigate('/profile')}
+                >
                     <Settings2 size={19} color={mutedForeground} className="text-muted-foreground" />
                 </RailButton>
                 <PersonAvatar initials={initials} />
