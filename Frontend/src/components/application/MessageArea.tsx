@@ -1,0 +1,534 @@
+import { Send } from 'lucide-react-native';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+    ActivityIndicator,
+    Platform,
+    Pressable,
+    ScrollView,
+    useWindowDimensions,
+    View,
+} from 'react-native';
+import { useCSSVariable } from 'uniwind';
+
+import type { HistoryCursor } from '@/api/conversations';
+import type { Message } from '@/api/types';
+import {
+    // MessageActionControls,
+    // MessageActionSheet,
+    type MessagePopoverType
+} from '@/components/application/MessageActions';
+import { Button } from '@/components/ui/button';
+import { Text } from '@/components/ui/text';
+import { Textarea } from '@/components/ui/textarea';
+
+type OpenMessagePopover = {
+    messageId: string;
+    type: MessagePopoverType;
+} | null;
+
+type MessageListProps = {
+    messages: Message[];
+    currentUserId: string | null;
+    participantNames: Record<string, string>;
+    loading: boolean;
+    error: string | null;
+    olderCursor: HistoryCursor | null;
+    loadingOlder: boolean;
+    olderError: string | null;
+    onLoadOlder: () => Promise<void>;
+};
+
+function formatMessageTime(createdAt: string) {
+    const date = new Date(createdAt);
+    const now = new Date();
+    const isToday =
+        date.getFullYear() === now.getFullYear() &&
+        date.getMonth() === now.getMonth() &&
+        date.getDate() === now.getDate();
+    const time = date.toLocaleTimeString(undefined, {
+        hour: 'numeric',
+        minute: '2-digit',
+    });
+
+    if (isToday) return time;
+
+    const dateLabel = date.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+    });
+    return `${dateLabel} ${time}`;
+}
+
+function MessageRow({
+    message,
+    currentUserId,
+    participantNames,
+    activeMessageActionsId,
+    isCompact,
+    openMessagePopover,
+    selectedEmoji,
+    onMessageHover,
+    onOpenCompactMenu,
+    onSelectReaction,
+    onToggleMessageActions,
+    onToggleMessagePopover,
+}: {
+    message: Message;
+    currentUserId: string | null;
+    participantNames: Record<string, string>;
+    activeMessageActionsId: string | null;
+    isCompact: boolean;
+    openMessagePopover: OpenMessagePopover;
+    selectedEmoji: string | null;
+    onMessageHover: (messageId: string) => void;
+    onOpenCompactMenu: (messageId: string) => void;
+    onSelectReaction: (emoji: string) => void;
+    onToggleMessageActions: (messageId: string) => void;
+    onToggleMessagePopover: (messageId: string, type: MessagePopoverType) => void;
+}) {
+    const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
+    const author = isOwnMessage
+        ? null
+        : message.senderId
+          ? participantNames[message.senderId] ?? 'Former member'
+          : 'Former member';
+    const time = formatMessageTime(message.createdAt);
+    const isActive = !isCompact && activeMessageActionsId === message.id;
+    const messagePopover =
+        openMessagePopover && openMessagePopover.messageId === message.id
+            ? openMessagePopover.type
+            : null;
+
+    return (
+        <Pressable
+            onHoverIn={isCompact ? undefined : () => onMessageHover(message.id)}
+            style={{ zIndex: messagePopover ? 50 : 0 }}
+            className={`group relative mb-5 w-full ${isOwnMessage ? 'items-end' : 'items-start'}`}
+        >
+            <Text className={`mb-1.5 text-xs font-medium text-muted-foreground ${isOwnMessage ? 'mr-1 text-right' : 'ml-1'}`}>
+                {author && `${author} · `}{time}
+            </Text>
+            <View className={`w-full flex-row items-center gap-1 ${isOwnMessage ? 'flex-row-reverse' : ''}`}>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                        isCompact
+                            ? `Show actions for ${author || 'Your'}s message`
+                            : isActive
+                              ? 'Hide message actions'
+                              : 'Show message actions'
+                    }
+                    onPress={isCompact ? undefined : () => onToggleMessageActions(message.id)}
+                    onLongPress={isCompact ? () => onOpenCompactMenu(message.id) : undefined}
+                    style={{ maxWidth: '78%' }}
+                    className={`rounded-2xl px-4 py-3 ${isOwnMessage ? 'rounded-tr-sm bg-primary' : 'rounded-tl-sm bg-muted'}`}
+                >
+                    {/* {pinnedMessageIds.includes(message.id) ? (
+                        <View className="mb-1 flex-row items-center gap-1">
+                            <Pin size={12} color={mutedForeground} className="text-muted-foreground" />
+                            <Text className="text-[10px] text-muted-foreground">Pinned</Text>
+                        </View>
+                    ) : null} */}
+                    <Text
+                        className={`leading-5 text-sm ${isOwnMessage ? 'text-primary-foreground' : ''} ${message.isDeleted ? 'italic' : ''}`}
+                    >
+                        {message.isDeleted ? 'This message was deleted.' : (message.content ?? '')}
+                    </Text>
+                </Pressable>
+
+                <View
+                    nativeID={`message-action-controls-${message.id}`}
+                    className={`shrink-0 ${isCompact ? 'hidden' : `flex-row items-center gap-0.5 ${isActive ? 'opacity-100' : 'opacity-0 md:group-hover:opacity-100'}`}`}
+                >
+                    {/* <MessageActionControls
+                        message={message}
+                        openPopover={messagePopover}
+                        selectedEmoji={selectedEmoji}
+                        onSelectReaction={onSelectReaction}
+                        onTogglePopover={(type) => onToggleMessagePopover(message.id, type)}
+                    /> */}
+                </View>
+            </View>
+
+            {/* <View
+                style={{ marginTop: -6 }}
+                className={`flex-row mx-1 ${isOwnMessage ? 'justify-end' : 'justify-start'}`}
+            >
+                {(initialReactions[message.id] ?? []).length > 0 ? (
+                    <View className="flex-row items-center rounded-full bg-background border border-border py-0.5 px-1.5">
+                        {(initialReactions[message.id] ?? []).map((reaction) => (
+                            <View
+                                key={reaction.emoji}
+                                accessible
+                                accessibilityLabel={`${reaction.emoji} reaction, ${reaction.count}`}
+                                className="h-6 flex-row items-center justify-center rounded-md px-1"
+                            >
+                                <Text className="text-[11px]">
+                                    {reaction.emoji} {reaction.count}
+                                </Text>
+                            </View>
+                        ))}
+                    </View>
+                ) : null}
+            </View> */}
+        </Pressable>
+    );
+}
+
+type PendingScrollBehavior = 'initial' | 'append' | 'prepend' | 'none';
+
+export function MessageList({
+    messages,
+    currentUserId,
+    participantNames,
+    loading,
+    error,
+    olderCursor,
+    loadingOlder,
+    olderError,
+    onLoadOlder,
+}: MessageListProps) {
+    const { width } = useWindowDimensions();
+    const isCompact = Platform.OS !== 'web' || width < 768;
+
+    const messagesScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+    const previousMessageIdsRef = useRef<string[] | null>(null);
+
+    const previousContentHeightRef = useRef(0);
+    const scrollOffsetRef = useRef(0);
+    const isAtBottomRef = useRef(true);
+    const pendingScrollBehaviorRef = useRef<PendingScrollBehavior>('initial');
+
+    const [openMessagePopover, setOpenMessagePopover] = useState<OpenMessagePopover>(null);
+    const [activeMessageActionsId, setActiveMessageActionsId] = useState<string | null>(null);
+    const [compactActionMessageId, setCompactActionMessageId] = useState<string | null>(null);
+    const defaultSelectedEmoji = '👍';
+    const [selectedEmoji, setSelectedEmoji] = useState<string>(defaultSelectedEmoji);
+    const compactActionMessage = messages.find(
+        (message) => message.id === compactActionMessageId,
+    ) ?? null;
+    const compactSelectedEmoji = compactActionMessageId ? selectedEmoji : null;
+
+    // Scroll behavior logic
+    useLayoutEffect(() => {
+        const currentMessageIds = messages.map((message) => message.id);
+        const previousMessageIds = previousMessageIdsRef.current;
+
+        if (!previousMessageIds) {
+            pendingScrollBehaviorRef.current = 'initial';
+        } else if (currentMessageIds.length > previousMessageIds.length) {
+            const previousIdsArePrefix = previousMessageIds.every(
+                (id, index) => currentMessageIds[index] === id,
+            );
+            const previousIdsAreSuffix = previousMessageIds.every(
+                (id, index) =>
+                    currentMessageIds[currentMessageIds.length - previousMessageIds.length + index] === id,
+            );
+
+            if (previousMessageIds.length > 0 && previousIdsAreSuffix) {
+                pendingScrollBehaviorRef.current = 'prepend';
+            } else if (previousIdsArePrefix) {
+                pendingScrollBehaviorRef.current = isAtBottomRef.current ? 'append' : 'none';
+            } else {
+                pendingScrollBehaviorRef.current = isAtBottomRef.current ? 'append' : 'none';
+            }
+        } else {
+            pendingScrollBehaviorRef.current = 'none';
+        }
+
+        previousMessageIdsRef.current = currentMessageIds;
+    }, [messages]);
+
+    // Popup dismissal logic
+    useEffect(() => {
+        if (Platform.OS !== 'web' || (!openMessagePopover && !activeMessageActionsId)) {
+            return;
+        }
+
+        function dismissOnOutsidePointer(event: PointerEvent) {
+            const target = event.target;
+            if (
+                target instanceof Element &&
+                !target.closest(
+                    '#message-popover, [id^="message-action-controls-"]',
+                )
+            ) {
+                setOpenMessagePopover(null);
+                setActiveMessageActionsId(null);
+                setSelectedEmoji(defaultSelectedEmoji);
+            }
+        }
+
+        document.addEventListener('pointerdown', dismissOnOutsidePointer, true);
+        return () => document.removeEventListener('pointerdown', dismissOnOutsidePointer, true);
+    }, [activeMessageActionsId, defaultSelectedEmoji, openMessagePopover]);
+
+    function dismissMessageActions() {
+        setOpenMessagePopover(null);
+        setActiveMessageActionsId(null);
+        setCompactActionMessageId(null);
+        setSelectedEmoji(defaultSelectedEmoji);
+    }
+
+    function handleMessageHover(messageId: string) {
+        if (isCompact) return;
+
+        setOpenMessagePopover((current) =>
+            current?.messageId === messageId ? current : null,
+        );
+        setActiveMessageActionsId((current) => (current === messageId ? current : null));
+    }
+
+    function openCompactMenu(messageId: string) {
+        setSelectedEmoji(defaultSelectedEmoji);
+        setCompactActionMessageId(messageId);
+    }
+
+    function selectReaction(emoji: string) {
+        setSelectedEmoji(emoji);
+    }
+
+    function toggleMessageActions(messageId: string) {
+        const closingActions = activeMessageActionsId === messageId;
+        setActiveMessageActionsId(closingActions ? null : messageId);
+        if (closingActions) {
+            dismissMessageActions();
+        } else if (openMessagePopover?.messageId !== messageId) {
+            setOpenMessagePopover(null);
+        }
+    }
+
+    function toggleMessagePopover(messageId: string, type: MessagePopoverType) {
+        setSelectedEmoji(defaultSelectedEmoji);
+        setActiveMessageActionsId(messageId);
+        setOpenMessagePopover((current) =>
+            current?.messageId === messageId && current.type === type
+                ? null
+                : { messageId, type },
+        );
+    }
+
+    if (loading) {
+        return (
+            <View className="min-h-0 flex-1 items-center justify-center gap-2">
+                <ActivityIndicator size="small" />
+                <Text className="text-sm text-muted-foreground">Loading messages...</Text>
+            </View>
+        );
+    }
+
+    if (error) {
+        return (
+            <View className="min-h-0 flex-1 items-center justify-center px-6">
+                <Text className="text-sm text-destructive">{error}</Text>
+            </View>
+        );
+    }
+
+    if (messages.length === 0 && !olderCursor) {
+        return (
+            <View className="min-h-0 flex-1 items-center justify-center gap-1">
+                <Text className="text-sm font-semibold">No messages yet</Text>
+                <Text className="text-sm text-muted-foreground">
+                    Messages in this conversation will appear here
+                </Text>
+            </View>
+        );
+    }
+
+    return (
+        <View className="min-h-0 flex-1">
+            <ScrollView
+                ref={messagesScrollRef}
+                nativeID="preview-scroll-messages"
+                showsVerticalScrollIndicator={Platform.OS === 'web' ? undefined : false}
+                showsHorizontalScrollIndicator={false}
+                onScroll={(event) => {
+                    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                    scrollOffsetRef.current = contentOffset.y;
+                    isAtBottomRef.current =
+                        contentSize.height - layoutMeasurement.height - contentOffset.y <= 48;
+                }}
+                scrollEventThrottle={16}
+                onContentSizeChange={(_width, height) => {
+                    const previousHeight = previousContentHeightRef.current;
+                    const behavior = pendingScrollBehaviorRef.current;
+                    previousContentHeightRef.current = height;
+                    pendingScrollBehaviorRef.current = 'none';
+
+                    if (behavior === 'initial') {
+                        messagesScrollRef.current?.scrollToEnd({ animated: false });
+                    } else if (behavior === 'append' && isAtBottomRef.current) {
+                        messagesScrollRef.current?.scrollToEnd({ animated: true });
+                    } else if (behavior === 'prepend' && height > previousHeight) {
+                        messagesScrollRef.current?.scrollTo({
+                            x: 0,
+                            y: scrollOffsetRef.current + height - previousHeight,
+                            animated: false,
+                        });
+                    }
+                }}
+                className="min-h-0 flex-1"
+                contentContainerClassName="justify-end px-4 pt-6 md:px-8"
+            >
+                {olderCursor ? (
+                    <View className="mb-6 items-center gap-2">
+                        <Button
+                            variant="outline"
+                            disabled={loadingOlder}
+                            onPress={() => void onLoadOlder()}
+                        >
+                            {loadingOlder ? <ActivityIndicator size="small" /> : null}
+                            <Text>{loadingOlder ? 'Loading older messages...' : 'Load older messages'}</Text>
+                        </Button>
+                        {olderError ? (
+                            <Text className="text-sm text-destructive">{olderError}</Text>
+                        ) : null}
+                    </View>
+                ) : null}
+                {/* Date separator */}
+                {/* <View className="mb-7 flex-row items-center gap-3">
+                    <View className="h-px flex-1 bg-border" />
+                    <Text className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Today · 10:18 AM
+                    </Text>
+                    <View className="h-px flex-1 bg-border" />
+                </View> */}
+
+                {messages.map((message) => (
+                    <MessageRow
+                        key={message.id}
+                        message={message}
+                        currentUserId={currentUserId}
+                        participantNames={participantNames}
+                        activeMessageActionsId={activeMessageActionsId}
+                        isCompact={isCompact}
+                        openMessagePopover={openMessagePopover}
+                        selectedEmoji={selectedEmoji}
+                        onMessageHover={handleMessageHover}
+                        onOpenCompactMenu={openCompactMenu}
+                        onSelectReaction={selectReaction}
+                        onToggleMessageActions={toggleMessageActions}
+                        onToggleMessagePopover={toggleMessagePopover}
+                    />
+                ))}
+            </ScrollView>
+            {/* <MessageActionSheet
+                message={isCompact ? compactActionMessage : null}
+                selectedEmoji={compactSelectedEmoji}
+                onSelectReaction={selectReaction}
+                onClose={dismissMessageActions}
+            /> */}
+        </View>
+    );
+}
+
+type MessageComposerProps = {
+    conversationName: string;
+    sending: boolean;
+    sendError: string | null;
+    onSendMessage: (content: string) => Promise<Message | null>;
+    onMessageSent: (message: Message) => void;
+    onClearSendError: () => void;
+};
+
+type WebKeyPressEvent = {
+    nativeEvent: {
+        key: string;
+        shiftKey?: boolean;
+        isComposing?: boolean;
+    };
+    preventDefault: () => void;
+};
+
+export function MessageComposer({
+    conversationName,
+    sending,
+    sendError,
+    onSendMessage,
+    onMessageSent,
+    onClearSendError,
+}: MessageComposerProps) {
+    const [draft, setDraft] = useState('');
+    const [height, setHeight] = useState(44);
+    const [sendButtonHovered, setSendButtonHovered] = useState(false);
+    const primary = useCSSVariable('--color-primary');
+    const primaryForeground = useCSSVariable('--color-primary-foreground');
+
+    async function submitMessage() {
+        const content = draft.trim();
+        if (!content || sending) return;
+
+        const message = await onSendMessage(content);
+        if (!message) return;
+
+        setDraft((current) => (current === draft ? '' : current));
+        onMessageSent(message);
+    }
+
+    function handleWebKeyPress(event: WebKeyPressEvent) {
+        if (
+            event.nativeEvent.key !== 'Enter' ||
+            event.nativeEvent.shiftKey ||
+            event.nativeEvent.isComposing
+        ) {
+            return;
+        }
+
+        event.preventDefault();
+        void submitMessage();
+    }
+
+    return (
+        <View className="bg-card md:bg-transparent md:mx-4 md:mb-4 md:rounded-lg p-3 md:p-0">
+            {sendError ? (
+                <Text className="mb-2 text-sm text-destructive">{sendError}</Text>
+            ) : null}
+            <View className="flex-row items-end gap-3">
+                <Textarea
+                    accessibilityLabel="Message composer"
+                    placeholder={`Write a message to ${conversationName}...`}
+                    value={draft}
+                    onChangeText={(value) => {
+                        setDraft(value);
+                        onClearSendError();
+                    }}
+                    onContentSizeChange={(event) =>
+                        setHeight(Math.min(128, Math.max(44, event.nativeEvent.contentSize.height + 12)))
+                    }
+                    onKeyPress={Platform.OS === 'web' ? handleWebKeyPress : undefined}
+                    onSubmitEditing={() => void submitMessage()}
+                    numberOfLines={1}
+                    maxLength={4000}
+                    submitBehavior="submit"
+                    returnKeyType="send"
+                    editable={!sending}
+                    style={Platform.OS === 'web' ? undefined : { height }}
+                    className="min-h-11 max-h-32 min-w-0 flex-1 rounded-2xl bg-secondary! px-4 py-2 md:py-4 text-sm"
+                />
+                <Button
+                    accessibilityLabel={sending ? 'Sending message' : 'Send message'}
+                    disabled={!draft.trim() || sending}
+                    onHoverIn={Platform.OS === 'web' ? () => setSendButtonHovered(true) : undefined}
+                    onHoverOut={Platform.OS === 'web' ? () => setSendButtonHovered(false) : undefined}
+                    onPressIn={Platform.OS !== 'web' ? () => setSendButtonHovered(true) : undefined}
+                    onPressOut={Platform.OS !== 'web' ? () => setSendButtonHovered(false) : undefined}
+                    onPress={() => void submitMessage()}
+                    className="h-full! gap-2 rounded-2xl px-0 bg-transparent!"
+                >
+                    {sending ? (
+                        <ActivityIndicator size="small" color={primary} />
+                    ) : (
+                        <Send
+                            style={{ width: 24, height: 24 }}
+                            size={28}
+                            fill={sendButtonHovered ? primaryForeground : primary}
+                            strokeWidth={0}
+                        />
+                    )}
+                </Button>
+            </View>
+        </View>
+    );
+}
