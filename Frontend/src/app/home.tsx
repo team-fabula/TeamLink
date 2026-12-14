@@ -79,6 +79,8 @@ export default function Home() {
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
   const [participantNames, setParticipantNames] = useState<Record<string, string>>({});
   const [messageListReady, setMessageListReady] = useState(false);
   const [olderCursor, setOlderCursor] = useState<HistoryCursor | null>(null);
@@ -239,6 +241,8 @@ export default function Home() {
   function openConversation(conversation: Conversation) {
     if (selectedConversation?.id !== conversation.id) {
       setMessages([]);
+      setEditingMessageId(null);
+      setEditDraft('');
       setParticipantNames({});
       setLoadingMessages(true);
       setMessageError(null);
@@ -253,6 +257,27 @@ export default function Home() {
       setSendError(null);
     }
     setSelectedConversation(conversation);
+  }
+
+  function startEditingMessage(message: Message) {
+    setEditingMessageId(message.id);
+    setEditDraft(message.content ?? '');
+  }
+
+  function cancelEditingMessage() {
+    setEditingMessageId(null);
+    setEditDraft('');
+  }
+
+  function saveMessageEdit(messageId: string) {
+    const content = editDraft.trim();
+    if (!content) return;
+
+    // Keep this local until the edit API is connected in the next step.
+    setMessages((current) =>
+      current.map((message) => (message.id === messageId ? { ...message, content } : message)),
+    );
+    cancelEditingMessage();
   }
 
   async function signOut() {
@@ -553,9 +578,35 @@ export default function Home() {
                     ]}
                   >
                     {senderName && <Text style={styles.senderName}>{senderName}</Text>}
-                    <Text style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}>
-                      {message.isDeleted ? 'This message was deleted.' : message.content}
-                    </Text>
+                    {editingMessageId === message.id ? (
+                      <>
+                        <TextInput
+                          accessibilityLabel="Edit message"
+                          value={editDraft}
+                          onChangeText={setEditDraft}
+                          multiline
+                          maxLength={4000}
+                          style={styles.editInput}
+                        />
+                        <View style={styles.editControls}>
+                          <Button
+                            title="Save"
+                            onPress={() => saveMessageEdit(message.id)}
+                            disabled={!editDraft.trim()}
+                          />
+                          <Button title="Cancel" onPress={cancelEditingMessage} />
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <Text style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}>
+                          {message.isDeleted ? 'This message was deleted.' : message.content}
+                        </Text>
+                        {isOwnMessage && !message.isDeleted && (
+                          <Button title="Edit" onPress={() => startEditingMessage(message)} />
+                        )}
+                      </>
+                    )}
                     <Text style={[styles.messageTime, isOwnMessage && styles.ownMessageText]}>
                       {new Date(message.createdAt).toLocaleString(undefined, {
                         dateStyle: 'short',
@@ -778,6 +829,18 @@ const styles = StyleSheet.create({
   otherMessage: { alignSelf: 'flex-start' },
   ownMessageText: { color: colors.onAccent },
   messageContent: { color: colors.text, fontSize: fontSize.md },
+  editInput: {
+    minWidth: 220,
+    minHeight: 48,
+    padding: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    backgroundColor: colors.input,
+    color: colors.text,
+    fontSize: fontSize.md,
+  },
+  editControls: { flexDirection: 'row', gap: spacing.sm },
   senderName: { color: colors.textMuted, fontSize: fontSize.sm, fontWeight: '700' },
   messageTime: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'right' },
   composer: {
