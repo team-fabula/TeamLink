@@ -122,11 +122,11 @@ export function ParticipantsSection({
                     return (
                         <View
                             key={participant.userId}
-                            className="mx-4 flex-row items-center gap-3 rounded-lg px-1 py-3"
+                            className="mx-4 flex-row items-center gap-3 rounded-lg px-1 py-3 xl:gap-1"
                         >
                             <PersonAvatar initials={getInitials(name)} sizeClassName="size-9" />
-                            <View className="min-w-0 flex-1 gap-0.5">
-                                <Text className="text-xs font-medium" numberOfLines={1}>
+                            <View className="min-w-0 flex-1 gap-0.5 ml-1.5">
+                                <Text className="text-xs font-medium" numberOfLines={2}>
                                     {isCurrentUser ? 'You' : name}
                                 </Text>
                                 <Text className="text-[11px] text-muted-foreground" numberOfLines={1}>
@@ -139,7 +139,7 @@ export function ParticipantsSection({
                                 size="icon"
                                 accessibilityLabel={`View ${name}'s information`}
                                 onPress={() => onShowUserInfo(participant.userId)}
-                                className="size-8"
+                                className="size-8 xl:size-5"
                             >
                                 <Info size={20} color={mutedForeground} className="text-muted-foreground" />
                             </Button>
@@ -159,7 +159,7 @@ export function ParticipantsSection({
                                             leavingGroup
                                         }
                                         onPress={() => onChangeParticipantRole(participant)}
-                                        className="size-8"
+                                        className="size-8 xl:size-5"
                                     >
                                         {changingParticipantId === participant.userId ? (
                                             <ActivityIndicator size="small" color={mutedForeground} />
@@ -187,7 +187,7 @@ export function ParticipantsSection({
                                             leavingGroup
                                         }
                                         onPress={() => onRemoveParticipant(participant)}
-                                        className="size-8"
+                                        className="size-8 xl:size-5"
                                     >
                                         {removingParticipantId === participant.userId ? (
                                             <ActivityIndicator size="small" color={destructive} />
