@@ -22,6 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { Textarea } from '@/components/ui/textarea';
+import { MESSAGE_GROUP_WINDOW_MS } from '@/features/groups/constants';
 
 type OpenMessagePopover = {
     messageId: string;
@@ -43,6 +44,32 @@ type MessageListProps = {
     onDeleteMessage: (messageId: string) => Promise<void>;
     onEditMessage: (messageId: string, content: string) => Promise<void>;
 };
+
+function canGroupMessages(previous: Message, current: Message) {
+    if (
+        previous.senderId === null ||
+        previous.senderId !== current.senderId ||
+        previous.type !== 'TEXT' ||
+        current.type !== 'TEXT' ||
+        previous.isDeleted ||
+        current.isDeleted ||
+        previous.editedAt !== null ||
+        current.editedAt !== null ||
+        previous.reactions.length > 0
+    ) {
+        return false;
+    }
+
+    const previousDate = new Date(previous.createdAt);
+    const currentDate = new Date(current.createdAt);
+    const elapsed = currentDate.getTime() - previousDate.getTime();
+
+    return (
+        elapsed >= 0 &&
+        elapsed < MESSAGE_GROUP_WINDOW_MS &&
+        previousDate.toDateString() === currentDate.toDateString()
+    );
+}
 
 function formatMessageTime(createdAt: string) {
     const date = new Date(createdAt);
@@ -184,6 +211,8 @@ function MessageRow({
     message,
     currentUserId,
     participantNames,
+    isGroupedWithPrevious,
+    isGroupedWithNext,
     editingMessageId,
     activeMessageActionsId,
     isCompact,
@@ -203,6 +232,8 @@ function MessageRow({
     message: Message;
     currentUserId: string | null;
     participantNames: Record<string, string>;
+    isGroupedWithPrevious: boolean;
+    isGroupedWithNext: boolean;
     editingMessageId: string | null;
     activeMessageActionsId: string | null;
     isCompact: boolean;
@@ -256,11 +287,13 @@ function MessageRow({
         <Pressable
             onHoverIn={isCompact ? undefined : () => onMessageHover(message.id)}
             style={{ zIndex: messagePopover ? 50 : 0 }}
-            className={`group relative mb-5 w-full ${isOwnMessage ? 'items-end' : 'items-start'}`}
+            className={`group relative w-full ${isGroupedWithNext ? 'mb-1' : 'mb-5'} ${isOwnMessage ? 'items-end' : 'items-start'}`}
         >
-            <Text className={`mb-1.5 text-xs font-medium text-muted-foreground ${isOwnMessage ? 'mr-1 text-right' : 'ml-1'}`}>
-                {author && `${author} · `}{time}{message.editedAt && !message.isDeleted ? ' · edited' : ''}
-            </Text>
+            {!isGroupedWithPrevious ? (
+                <Text className={`mb-1.5 text-xs font-medium text-muted-foreground ${isOwnMessage ? 'mr-1 text-right' : 'ml-1'}`}>
+                    {author && `${author} · `}{time}{message.editedAt && !message.isDeleted ? ' · edited' : ''}
+                </Text>
+            ) : null}
             <View className={`w-full flex-row items-center gap-1 ${isOwnMessage ? 'flex-row-reverse' : ''}`}>
                 {isEditing ? (
                     <InlineMessageEditor
@@ -642,29 +675,42 @@ export function MessageList({
                     <View className="h-px flex-1 bg-border" />
                 </View> */}
 
-                {messages.map((message) => (
-                    <MessageRow
-                        key={message.id}
-                        message={message}
-                        currentUserId={currentUserId}
-                        participantNames={participantNames}
-                        editingMessageId={editingMessageId}
-                        activeMessageActionsId={activeMessageActionsId}
-                        isCompact={isCompact}
-                        openMessagePopover={openMessagePopover}
-                        onMessageHover={handleMessageHover}
-                        onOpenCompactMenu={openCompactMenu}
-                        onChangeReaction={onChangeReaction}
-                        onSetMessagePinned={onSetMessagePinned}
-                        onDeleteMessage={onDeleteMessage}
-                        onStartEditing={startEditingMessage}
-                        onCancelEditing={() => setEditingMessageId(null)}
-                        onSaveMessageEdit={onEditMessage}
-                        onToggleMessageActions={toggleMessageActions}
-                        onToggleMessagePopover={toggleMessagePopover}
-                        onCloseMessagePopover={closeMessagePopover}
-                    />
-                ))}
+                {messages.map((message, index) => {
+                    const previousMessage = index > 0 ? messages[index - 1] : undefined;
+                    const nextMessage =
+                        index < messages.length - 1 ? messages[index + 1] : undefined;
+
+                    return (
+                        <MessageRow
+                            key={message.id}
+                            message={message}
+                            currentUserId={currentUserId}
+                            participantNames={participantNames}
+                            isGroupedWithPrevious={
+                                previousMessage !== undefined &&
+                                canGroupMessages(previousMessage, message)
+                            }
+                            isGroupedWithNext={
+                                nextMessage !== undefined && canGroupMessages(message, nextMessage)
+                            }
+                            editingMessageId={editingMessageId}
+                            activeMessageActionsId={activeMessageActionsId}
+                            isCompact={isCompact}
+                            openMessagePopover={openMessagePopover}
+                            onMessageHover={handleMessageHover}
+                            onOpenCompactMenu={openCompactMenu}
+                            onChangeReaction={onChangeReaction}
+                            onSetMessagePinned={onSetMessagePinned}
+                            onDeleteMessage={onDeleteMessage}
+                            onStartEditing={startEditingMessage}
+                            onCancelEditing={() => setEditingMessageId(null)}
+                            onSaveMessageEdit={onEditMessage}
+                            onToggleMessageActions={toggleMessageActions}
+                            onToggleMessagePopover={toggleMessagePopover}
+                            onCloseMessagePopover={closeMessagePopover}
+                        />
+                    );
+                })}
             </ScrollView>
             <MessageActionSheet
                 message={isCompact ? compactActionSheetMessage : null}
