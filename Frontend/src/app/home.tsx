@@ -144,6 +144,34 @@ export default function Home() {
         return;
       }
 
+      if (event.type === 'MessageDeleted') {
+        const { messageId } = event.payload ?? {};
+        if (!messageId) return;
+
+        if (activeConversationIdRef.current === conversationId) {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === messageId ? { ...message, content: null, isDeleted: true } : message,
+            ),
+          );
+        }
+
+        getConversations()
+          .then((latest) => {
+            if (!active) return;
+            setConversations(latest);
+            setSelectedConversation(
+              (current) =>
+                latest.find((conversation) => conversation.id === current?.id) ?? current,
+            );
+          })
+          .catch((cause: unknown) => {
+            if (active)
+              console.error('Could not refresh conversations after message deletion.', cause);
+          });
+        return;
+      }
+
       const message = event.payload?.message;
       if (event.type !== 'MessageSent' || !message) return;
 
