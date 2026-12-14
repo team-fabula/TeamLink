@@ -53,17 +53,26 @@ function RailButton({
     );
 }
 
+function normalizeSearchText(value: string) {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+}
+
 function ConversationList({
     conversations,
     selectedConversationId,
     loading,
     error,
+    hasSearchQuery,
     onSelectConversation,
 }: {
     conversations: Conversation[];
     selectedConversationId: string | null;
     loading: boolean;
     error: string | null;
+    hasSearchQuery: boolean;
     onSelectConversation: (conversationId: string) => void;
 }) {
     return (
@@ -82,8 +91,14 @@ function ConversationList({
                 <Text className="px-4 py-6 text-sm text-destructive">{error}</Text>
             ) : conversations.length === 0 ? (
                 <View className="gap-1 px-4 py-6">
-                    <Text className="text-sm font-semibold">No conversations yet</Text>
-                    <Text className="text-sm text-muted-foreground">Your chats will show up here.</Text>
+                    <Text className="text-sm font-semibold">
+                        {hasSearchQuery ? 'No matching conversations' : 'No conversations yet'}
+                    </Text>
+                    <Text className="text-sm text-muted-foreground">
+                        {hasSearchQuery
+                            ? 'Try another name or message.'
+                            : 'Your chats will show up here.'}
+                    </Text>
                 </View>
             ) : (
                 conversations.map((conversation) => {
@@ -141,6 +156,15 @@ export function ConversationSidebar({
 }) {
     const mutedForeground = useCSSVariable('--color-muted-foreground');
     const primaryForeground = useCSSVariable('--color-primary-foreground');
+    const [searchQuery, setSearchQuery] = useState('');
+    const normalizedQuery = normalizeSearchText(searchQuery.trim());
+    const filteredConversations = normalizedQuery
+        ? conversations.filter((conversation) =>
+              normalizeSearchText(
+                  `${conversation.name ?? ''} ${conversation.lastMessage?.content ?? ''}`,
+              ).includes(normalizedQuery),
+          )
+        : conversations;
 
     return (
         <View className={`flex-col bg-card ${className}`}>
@@ -162,16 +186,19 @@ export function ConversationSidebar({
                     <Input
                         accessibilityLabel="Search conversations"
                         placeholder="Search conversations"
-                        editable={true}
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        returnKeyType="search"
                         className="ml-2 h-10 flex-1"
                     />
                 </View>
             </View>
             <ConversationList
-                conversations={conversations}
+                conversations={filteredConversations}
                 selectedConversationId={selectedConversationId}
                 loading={loading}
                 error={error}
+                hasSearchQuery={normalizedQuery.length > 0}
                 onSelectConversation={onSelectConversation}
             />
         </View>
