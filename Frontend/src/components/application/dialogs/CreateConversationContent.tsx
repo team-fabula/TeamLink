@@ -8,15 +8,14 @@ import { useConversationCreation } from '@/features/chat/hooks/useConversationCr
 import { MAX_OTHER_PARTICIPANTS } from '@/features/groups/constants';
 import { ParticipantPicker } from './ParticipantPicker';
 
-export function CreateConversationContent(
-{
-    currentUserId,
-    onClose,
-    onCreated
+export function CreateConversationContent({
+  currentUserId,
+  onClose,
+  onCreated,
 }: {
-    currentUserId: string | null;
-    onClose: () => void;
-    onCreated: (conversation: Conversation) => void;
+  currentUserId: string | null;
+  onClose: () => void;
+  onCreated: (conversation: Conversation) => void;
 }) {
   const {
     conversationType,

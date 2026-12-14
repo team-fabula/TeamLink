@@ -1,12 +1,12 @@
 import { request } from './client';
 import type {
-    Conversation,
-    Message,
-    MessagePage,
-    Participant,
-    ParticipantRole,
-    ReactionType,
-    ShortMessage,
+  Conversation,
+  Message,
+  MessagePage,
+  Participant,
+  ParticipantRole,
+  ReactionType,
+  ShortMessage,
 } from './types';
 
 export function createPrivateConversation(userId: string) {

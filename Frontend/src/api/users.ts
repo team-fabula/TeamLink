@@ -18,5 +18,5 @@ export function updateProfile(changes: UpdateProfileRequest) {
 }
 
 export function getPublicUser(userId: string) {
-    return request<PublicUser>(`/User/${encodeURIComponent(userId)}`);
+  return request<PublicUser>(`/User/${encodeURIComponent(userId)}`);
 }
