@@ -3,9 +3,8 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 
 import { getPublicUser } from '@/api/users';
 import type { PublicUser } from '@/api/types';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { PersonAvatar } from '@/components/application/PersonAvatar';
 import { Text } from '@/components/ui/text';
-import { getAvatarColors } from '@/lib/avatar-colors';
 import { getInitials } from '@/lib/initials';
 
 type ProfileState =
@@ -54,20 +53,17 @@ export function UserProfileContent({ userId }: { userId: string }) {
     const { profile } = state;
     const name = `${profile.firstName} ${profile.lastName}`.trim();
     const initials = getInitials(name);
-    const avatarColors = getAvatarColors(initials);
     const bio = profile.bio?.trim();
 
     return (
         <ScrollView className="max-h-80" showsVerticalScrollIndicator>
             <View className="items-center gap-3 py-4">
-                <Avatar alt={`Avatar for ${name}`} className="size-16">
-                    {profile.avatarUrl ? <AvatarImage source={{ uri: profile.avatarUrl }} /> : null}
-                    <AvatarFallback
-                        className={`${avatarColors.background} ${avatarColors.foreground}`}
-                    >
-                        <Text className="text-xs font-semibold">{initials}</Text>
-                    </AvatarFallback>
-                </Avatar>
+                <PersonAvatar
+                    initials={initials}
+                    imageUrl={profile.avatarUrl}
+                    alt={`Avatar for ${name}`}
+                    sizeClassName="size-16"
+                />
                 <Text className="text-base font-semibold">{name}</Text>
                 <View className="w-full gap-2 pt-2">
                     <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

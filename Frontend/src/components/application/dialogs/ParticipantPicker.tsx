@@ -3,7 +3,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-
 import { useCSSVariable } from 'uniwind';
 
 import type { PublicUser } from '@/api/types';
-import { PersonAvatar } from '@/components/application/ConversationPanels';
+import { PersonAvatar } from '@/components/application/PersonAvatar';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { getInitials } from '@/lib/initials';

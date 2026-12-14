@@ -6,11 +6,7 @@ import {
     PenLine,
     Pin,
     Search,
-    Shield,
-    ShieldCheck,
     Settings2,
-    Trash2,
-    UserPlus,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -18,37 +14,20 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-
 import { useCSSVariable } from 'uniwind';
 
 import type { Conversation, Participant, ParticipantRole } from '@/api/types';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { getInitials } from '@/lib/initials';
-import { getAvatarColors } from '@/lib/avatar-colors';
 import { logout } from '@/api/auth';
 import { useRouter } from 'expo-router';
+import {
+    ConversationDetailsHeader,
+    GroupActionsSection,
+    ParticipantsSection,
+} from './ConversationDetailsSections';
+import { PersonAvatar } from './PersonAvatar';
 
-// import { Trash2, UserPlus } from 'lucide-react-native';
-
-export function PersonAvatar({
-    initials,
-    className = '',
-    sizeClassName = 'size-10',
-}: {
-    initials: string;
-    className?: string;
-    sizeClassName?: string;
-}) {
-    const avatarColors = getAvatarColors(initials);
-
-    return (
-        <Avatar alt={`Avatar for ${initials}`} className={sizeClassName}>
-            <AvatarFallback className={avatarColors.background + ' ' + className}>
-                <Text className={`text-xs font-semibold ${avatarColors.foreground}`}>{initials}</Text>
-            </AvatarFallback>
-        </Avatar>
-    );
-}
+export { PersonAvatar };
 
 function RailButton({
     label,
@@ -262,8 +241,6 @@ export function ConversationDetailsPanel({
     onAddParticipants: () => void;
     onLeaveGroup: () => Promise<void>;
 }) {
-    const mutedForeground = useCSSVariable('--color-muted-foreground');
-    const destructive = useCSSVariable('--color-destructive');
     const isGroup = conversation.type === 'GROUP';
     const canManageRoles = isGroup && conversation.role === 'ADMIN';
     const conversationName = conversation.name ?? 'Conversation';
@@ -273,10 +250,6 @@ export function ConversationDetailsPanel({
     const [removeParticipantError, setRemoveParticipantError] = useState<string | null>(null);
     const [leavingGroup, setLeavingGroup] = useState(false);
     const [leaveGroupError, setLeaveGroupError] = useState<string | null>(null);
-    const detailParticipants = isGroup
-        ? participants
-        : participants.filter((participant) => participant.userId !== currentUserId);
-
     async function changeParticipantRole(participant: Participant) {
         if (changingParticipantId || removingParticipantId) return;
 
@@ -333,200 +306,41 @@ export function ConversationDetailsPanel({
                 showsHorizontalScrollIndicator={false}
                 className="flex-1"
             >
-                <View className="relative items-center gap-2 px-5 py-7">
-                    <PersonAvatar initials={getInitials(conversationName)} sizeClassName="size-16" />
-                    {onBack ? (
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            accessibilityLabel="Back to conversation"
-                            onPress={onBack}
-                            className="absolute left-5 top-7 z-10 size-8"
-                        >
-                            <ArrowLeft size={24} color={mutedForeground} className="text-muted-foreground" />
-                        </Button>
-                    ) : null}
-                    <Text className="mt-1 text-base font-semibold">{conversationName}</Text>
-                    <Text className="text-xs text-muted-foreground">
-                        {isGroup
-                            ? `Group chat${loadingParticipants || participantsError ? '' : ` · ${detailParticipants.length} members`}`
-                            : 'Direct message'}
-                    </Text>
-                    <Badge variant="secondary" className="mt-2 rounded-full">
-                        <Text>{isGroup ? 'Group chat' : 'One-to-one chat'}</Text>
-                    </Badge>
-                </View>
-                <View className="mx-5 h-px bg-border" />
-                <View className="flex-row items-center justify-between px-5 pb-2 pt-5">
-                    <Text className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        {isGroup ? 'Participants' : 'Contact'}
-                    </Text>
-                    {!loadingParticipants && !participantsError ? (
-                        <Text className="text-xs text-muted-foreground">{detailParticipants.length}</Text>
-                    ) : null}
-                </View>
-                {loadingParticipants ? (
-                    <Text className="px-5 py-3 text-sm text-muted-foreground">Loading participants...</Text>
-                ) : participantsError ? (
-                    <Text className="px-5 py-3 text-sm text-destructive">{participantsError}</Text>
-                ) : detailParticipants.length > 0 ? (
-                    detailParticipants.map((participant) => {
-                        const isCurrentUser = participant.userId === currentUserId;
-                        const name = `${participant.firstName} ${participant.lastName}`.trim();
-                        const role = isGroup ? (participant.role === 'ADMIN' ? 'Admin' : 'Member') : 'Contact';
-
-                        return (
-                            <View
-                                key={participant.userId}
-                                className="mx-4 flex-row items-center gap-3 rounded-lg px-1 py-3"
-                            >
-                                <PersonAvatar initials={getInitials(name)} sizeClassName="size-9" />
-                                <View className="min-w-0 flex-1 gap-0.5">
-                                    <Text className="text-xs font-medium" numberOfLines={1}>
-                                        {isCurrentUser ? 'You' : name}
-                                    </Text>
-                                    <Text className="text-[11px] text-muted-foreground" numberOfLines={1}>
-                                        {role}
-                                    </Text>
-                                </View>
-
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    accessibilityLabel={`View ${name}'s information`}
-                                    onPress={() => onShowUserInfo(participant.userId)}
-                                    className="size-8"
-                                >
-                                    <Info size={20} color={mutedForeground} className="text-muted-foreground" />
-                                </Button>
-                                {canManageRoles && !isCurrentUser ? (
-                                    <>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            accessibilityLabel={
-                                                participant.role === 'ADMIN'
-                                                    ? `Remove admin role from ${name}`
-                                                    : `Make ${name} an admin`
-                                            }
-                                            disabled={
-                                                changingParticipantId !== null ||
-                                                removingParticipantId !== null ||
-                                                leavingGroup
-                                            }
-                                            onPress={() => void changeParticipantRole(participant)}
-                                            className="size-8"
-                                        >
-                                            {changingParticipantId === participant.userId ? (
-                                                <ActivityIndicator size="small" color={mutedForeground} />
-                                            ) : participant.role === 'ADMIN' ? (
-                                                <ShieldCheck
-                                                    size={18}
-                                                    color={mutedForeground}
-                                                    className="text-muted-foreground"
-                                                />
-                                            ) : (
-                                                <Shield size={18} color={mutedForeground} className="text-muted-foreground" />
-                                            )}
-                                        </Button>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            accessibilityLabel={`Remove ${name} from group`}
-                                            disabled={
-                                                changingParticipantId !== null ||
-                                                removingParticipantId !== null ||
-                                                leavingGroup
-                                            }
-                                            onPress={() => void removeGroupParticipant(participant)}
-                                            className="size-8"
-                                        >
-                                            {removingParticipantId === participant.userId ? (
-                                                <ActivityIndicator size="small" color={destructive} />
-                                            ) : (
-                                                <Trash2
-                                                    size={18}
-                                                    color={destructive}
-                                                    className="text-destructive"
-                                                />
-                                            )}
-                                        </Button>
-                                    </>
-                                ) : null}
-                            </View>
-                        );
-                    })
-                ) : (
-                    <Text className="px-5 py-3 text-sm text-muted-foreground">
-                        {isGroup ? 'No participants found.' : 'Contact information unavailable.'}
-                    </Text>
-                )}
-                {roleChangeError ? (
-                    <Text className="px-5 pb-3 text-sm text-destructive">{roleChangeError}</Text>
-                ) : null}
-                {removeParticipantError ? (
-                    <Text className="px-5 pb-3 text-sm text-destructive">
-                        {removeParticipantError}
-                    </Text>
-                ) : null}
-
+                <ConversationDetailsHeader
+                    conversationName={conversationName}
+                    isGroup={isGroup}
+                    memberCount={participants.length}
+                    loadingParticipants={loadingParticipants}
+                    participantsError={participantsError}
+                    onBack={onBack}
+                />
+                <ParticipantsSection
+                    isGroup={isGroup}
+                    participants={participants}
+                    currentUserId={currentUserId}
+                    loadingParticipants={loadingParticipants}
+                    participantsError={participantsError}
+                    canManageRoles={canManageRoles}
+                    changingParticipantId={changingParticipantId}
+                    removingParticipantId={removingParticipantId}
+                    leavingGroup={leavingGroup}
+                    roleChangeError={roleChangeError}
+                    removeParticipantError={removeParticipantError}
+                    onShowUserInfo={onShowUserInfo}
+                    onChangeParticipantRole={(participant) => void changeParticipantRole(participant)}
+                    onRemoveParticipant={(participant) => void removeGroupParticipant(participant)}
+                />
                 {isGroup ? (
-                    <>
-                        <View className="mx-1 my-3 h-px bg-border" />
-                        <View className="mx-4 gap-2 pb-4">
-                            <Button
-                                variant="outline"
-                                className="w-full flex-row justify-start gap-2"
-                                accessibilityLabel="Add participants"
-                                disabled={loadingParticipants || participantsError !== null}
-                                onPress={onAddParticipants}
-                            >
-                                <UserPlus size={16} color={mutedForeground} className="text-muted-foreground" />
-                                <Text>Add participants</Text>
-                            </Button>
-                            <Button
-                                variant="outline"
-                                className="w-full flex-row justify-start gap-2"
-                                accessibilityLabel="Leave group"
-                                disabled={
-                                    leavingGroup ||
-                                    changingParticipantId !== null ||
-                                    removingParticipantId !== null
-                                }
-                                onPress={() => void leaveGroup()}
-                            >
-                                {leavingGroup ? (
-                                    <ActivityIndicator size="small" color={mutedForeground} />
-                                ) : (
-                                    <LogOut size={16} color={mutedForeground} className="text-muted-foreground" />
-                                )}
-                                <Text>{leavingGroup ? 'Leaving group...' : 'Leave group'}</Text>
-                            </Button>
-                            {leaveGroupError ? (
-                                <Text className="text-sm text-destructive">{leaveGroupError}</Text>
-                            ) : null}
-                            {/* {conversation.role === 'ADMIN' ? (
-                                                                <>
-                                                                        <Button
-                                                                                variant="outline"
-                                                                                className="w-full flex-row justify-start gap-2"
-                                                                                accessibilityLabel="Edit group details"
-                                                                        >
-                                                                                <PenLine size={16} color={mutedForeground} className="text-muted-foreground" />
-                                                                                <Text>Edit group details</Text>
-                                                                        </Button>
-                                                                        <Button
-                                                                                variant="outline"
-                                                                                className="w-full flex-row justify-start gap-2"
-                                                                                accessibilityLabel="Delete group"
-                                                                        >
-                                                                                <Trash2 size={16} className="text-destructive" />
-                                                                                <Text className="text-destructive">Delete group</Text>
-                                                                        </Button>
-                                                                </>
-                                                        ) : null} */}
-                        </View>
-                    </>
+                    <GroupActionsSection
+                        loadingParticipants={loadingParticipants}
+                        participantsError={participantsError}
+                        changingParticipantId={changingParticipantId}
+                        removingParticipantId={removingParticipantId}
+                        leavingGroup={leavingGroup}
+                        leaveGroupError={leaveGroupError}
+                        onAddParticipants={onAddParticipants}
+                        onLeaveGroup={() => void leaveGroup()}
+                    />
                 ) : null}
             </ScrollView>
         </View>
