@@ -11,11 +11,13 @@ import {
 import { useCSSVariable } from 'uniwind';
 
 import type { HistoryCursor } from '@/api/conversations';
-import type { Message } from '@/api/types';
+import type { Message, ReactionType } from '@/api/types';
 import {
-    // MessageActionControls,
-    // MessageActionSheet,
-    type MessagePopoverType
+    MessageActionControls,
+    MessageActionSheet,
+    REACTION_OPTIONS,
+    type MessageActionSheetMessage,
+    type MessagePopoverType,
 } from '@/components/application/MessageActions';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -36,6 +38,7 @@ type MessageListProps = {
     loadingOlder: boolean;
     olderError: string | null;
     onLoadOlder: () => Promise<void>;
+    onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
 };
 
 function formatMessageTime(createdAt: string) {
@@ -67,12 +70,12 @@ function MessageRow({
     activeMessageActionsId,
     isCompact,
     openMessagePopover,
-    selectedEmoji,
     onMessageHover,
     onOpenCompactMenu,
-    onSelectReaction,
+    onChangeReaction,
     onToggleMessageActions,
     onToggleMessagePopover,
+    onCloseMessagePopover,
 }: {
     message: Message;
     currentUserId: string | null;
@@ -80,12 +83,12 @@ function MessageRow({
     activeMessageActionsId: string | null;
     isCompact: boolean;
     openMessagePopover: OpenMessagePopover;
-    selectedEmoji: string | null;
     onMessageHover: (messageId: string) => void;
     onOpenCompactMenu: (messageId: string) => void;
-    onSelectReaction: (emoji: string) => void;
+    onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
     onToggleMessageActions: (messageId: string) => void;
     onToggleMessagePopover: (messageId: string, type: MessagePopoverType) => void;
+    onCloseMessagePopover: () => void;
 }) {
     const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
     const author = isOwnMessage
@@ -99,6 +102,17 @@ function MessageRow({
         openMessagePopover && openMessagePopover.messageId === message.id
             ? openMessagePopover.type
             : null;
+    const selectedReaction =
+        currentUserId === null
+            ? null
+            : message.reactions.find((reaction) => reaction.userId === currentUserId)
+                  ?.reactionType ?? null;
+    const reactions = REACTION_OPTIONS.map((option) => ({
+        ...option,
+        count: message.reactions.filter(
+            (reaction) => reaction.reactionType === option.type,
+        ).length,
+    })).filter((reaction) => reaction.count > 0);
 
     return (
         <Pressable
@@ -141,27 +155,33 @@ function MessageRow({
                     nativeID={`message-action-controls-${message.id}`}
                     className={`shrink-0 ${isCompact ? 'hidden' : `flex-row items-center gap-0.5 ${isActive ? 'opacity-100' : 'opacity-0 md:group-hover:opacity-100'}`}`}
                 >
-                    {/* <MessageActionControls
+                    <MessageActionControls
                         message={message}
+                        author={author ?? 'your'}
+                        isOwnMessage={isOwnMessage}
                         openPopover={messagePopover}
-                        selectedEmoji={selectedEmoji}
-                        onSelectReaction={onSelectReaction}
+                        selectedReaction={selectedReaction}
+                        canReact={currentUserId !== null && !message.isDeleted}
+                        onChangeReaction={(reactionType) =>
+                            onChangeReaction(message.id, reactionType)
+                        }
                         onTogglePopover={(type) => onToggleMessagePopover(message.id, type)}
-                    /> */}
+                        onClosePopover={onCloseMessagePopover}
+                    />
                 </View>
             </View>
 
-            {/* <View
+            {reactions.length > 0 ? (
+                <View
                 style={{ marginTop: -6 }}
                 className={`flex-row mx-1 ${isOwnMessage ? 'justify-end' : 'justify-start'}`}
-            >
-                {(initialReactions[message.id] ?? []).length > 0 ? (
+                >
                     <View className="flex-row items-center rounded-full bg-background border border-border py-0.5 px-1.5">
-                        {(initialReactions[message.id] ?? []).map((reaction) => (
+                        {reactions.map((reaction) => (
                             <View
-                                key={reaction.emoji}
+                                key={reaction.type}
                                 accessible
-                                accessibilityLabel={`${reaction.emoji} reaction, ${reaction.count}`}
+                                accessibilityLabel={`${reaction.label} reaction, ${reaction.count}`}
                                 className="h-6 flex-row items-center justify-center rounded-md px-1"
                             >
                                 <Text className="text-[11px]">
@@ -170,8 +190,8 @@ function MessageRow({
                             </View>
                         ))}
                     </View>
-                ) : null}
-            </View> */}
+                </View>
+            ) : null}
         </Pressable>
     );
 }
@@ -188,6 +208,7 @@ export function MessageList({
     loadingOlder,
     olderError,
     onLoadOlder,
+    onChangeReaction,
 }: MessageListProps) {
     const { width } = useWindowDimensions();
     const isCompact = Platform.OS !== 'web' || width < 768;
@@ -203,12 +224,39 @@ export function MessageList({
     const [openMessagePopover, setOpenMessagePopover] = useState<OpenMessagePopover>(null);
     const [activeMessageActionsId, setActiveMessageActionsId] = useState<string | null>(null);
     const [compactActionMessageId, setCompactActionMessageId] = useState<string | null>(null);
-    const defaultSelectedEmoji = '👍';
-    const [selectedEmoji, setSelectedEmoji] = useState<string>(defaultSelectedEmoji);
     const compactActionMessage = messages.find(
         (message) => message.id === compactActionMessageId,
     ) ?? null;
-    const compactSelectedEmoji = compactActionMessageId ? selectedEmoji : null;
+    const compactSelectedReaction =
+        currentUserId && compactActionMessage
+            ? compactActionMessage.reactions.find(
+                  (reaction) => reaction.userId === currentUserId,
+              )?.reactionType ?? null
+            : null;
+    const compactActionSheetMessage: MessageActionSheetMessage | null =
+        compactActionMessage
+            ? {
+                  id: compactActionMessage.id,
+                  author:
+                      currentUserId && compactActionMessage.senderId === currentUserId
+                          ? 'You'
+                          : compactActionMessage.senderId
+                            ? participantNames[compactActionMessage.senderId] ?? 'Former member'
+                            : 'Former member',
+                  time: formatMessageTime(compactActionMessage.createdAt),
+                  own:
+                      currentUserId !== null &&
+                      compactActionMessage.senderId === currentUserId,
+                  isPinned: compactActionMessage.isPinned,
+              }
+            : null;
+
+    async function changeCompactMessageReaction(reactionType: ReactionType | null) {
+        if (!compactActionMessage || !currentUserId) {
+            throw new Error('Sign in before reacting to messages.');
+        }
+        await onChangeReaction(compactActionMessage.id, reactionType);
+    }
 
     // Scroll behavior logic
     useLayoutEffect(() => {
@@ -256,19 +304,17 @@ export function MessageList({
             ) {
                 setOpenMessagePopover(null);
                 setActiveMessageActionsId(null);
-                setSelectedEmoji(defaultSelectedEmoji);
             }
         }
 
         document.addEventListener('pointerdown', dismissOnOutsidePointer, true);
         return () => document.removeEventListener('pointerdown', dismissOnOutsidePointer, true);
-    }, [activeMessageActionsId, defaultSelectedEmoji, openMessagePopover]);
+    }, [activeMessageActionsId, openMessagePopover]);
 
     function dismissMessageActions() {
         setOpenMessagePopover(null);
         setActiveMessageActionsId(null);
         setCompactActionMessageId(null);
-        setSelectedEmoji(defaultSelectedEmoji);
     }
 
     function handleMessageHover(messageId: string) {
@@ -281,12 +327,7 @@ export function MessageList({
     }
 
     function openCompactMenu(messageId: string) {
-        setSelectedEmoji(defaultSelectedEmoji);
         setCompactActionMessageId(messageId);
-    }
-
-    function selectReaction(emoji: string) {
-        setSelectedEmoji(emoji);
     }
 
     function toggleMessageActions(messageId: string) {
@@ -300,13 +341,17 @@ export function MessageList({
     }
 
     function toggleMessagePopover(messageId: string, type: MessagePopoverType) {
-        setSelectedEmoji(defaultSelectedEmoji);
         setActiveMessageActionsId(messageId);
         setOpenMessagePopover((current) =>
             current?.messageId === messageId && current.type === type
                 ? null
                 : { messageId, type },
         );
+    }
+
+    function closeMessagePopover() {
+        setOpenMessagePopover(null);
+        setActiveMessageActionsId(null);
     }
 
     if (loading) {
@@ -405,21 +450,22 @@ export function MessageList({
                         activeMessageActionsId={activeMessageActionsId}
                         isCompact={isCompact}
                         openMessagePopover={openMessagePopover}
-                        selectedEmoji={selectedEmoji}
                         onMessageHover={handleMessageHover}
                         onOpenCompactMenu={openCompactMenu}
-                        onSelectReaction={selectReaction}
+                        onChangeReaction={onChangeReaction}
                         onToggleMessageActions={toggleMessageActions}
                         onToggleMessagePopover={toggleMessagePopover}
+                        onCloseMessagePopover={closeMessagePopover}
                     />
                 ))}
             </ScrollView>
-            {/* <MessageActionSheet
-                message={isCompact ? compactActionMessage : null}
-                selectedEmoji={compactSelectedEmoji}
-                onSelectReaction={selectReaction}
+            <MessageActionSheet
+                message={isCompact ? compactActionSheetMessage : null}
+                selectedReaction={compactSelectedReaction}
+                canReact={currentUserId !== null && !compactActionMessage?.isDeleted}
+                onSelectReaction={changeCompactMessageReaction}
                 onClose={dismissMessageActions}
-            /> */}
+            />
         </View>
     );
 }
