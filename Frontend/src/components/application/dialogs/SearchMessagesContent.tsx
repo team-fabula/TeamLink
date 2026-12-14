@@ -18,10 +18,12 @@ export function SearchMessagesContent({
     conversationId,
     currentUserId,
     participantNames,
+    onSelectMessage,
 }: {
     conversationId: string;
     currentUserId: string | null;
     participantNames: Record<string, string>;
+    onSelectMessage: (messageId: string) => void;
 }) {
     const [query, setQuery] = useState('');
     const [searchState, setSearchState] = useState<SearchState>({ status: 'idle' });
@@ -99,6 +101,7 @@ export function SearchMessagesContent({
                                 message={message}
                                 currentUserId={currentUserId}
                                 participantNames={participantNames}
+                                onSelectMessage={onSelectMessage}
                             />
                         ))}
                     </ScrollView>

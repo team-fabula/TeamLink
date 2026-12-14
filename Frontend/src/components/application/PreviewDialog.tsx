@@ -30,6 +30,8 @@ export function PreviewDialog({
     existingParticipantIds,
     onConversationCreated,
     onAddParticipants,
+    onSelectMessage,
+    onUnpinMessage,
     onClose,
 }: {
     activeModal: ActiveModal;
@@ -40,6 +42,8 @@ export function PreviewDialog({
     existingParticipantIds: string[];
     onConversationCreated: (conversation: Conversation) => void;
     onAddParticipants: (participantIds: string[]) => Promise<void>;
+    onSelectMessage: (messageId: string) => void;
+    onUnpinMessage: (messageId: string) => Promise<void>;
     onClose: () => void;
 }) {
     const mutedForeground = useCSSVariable('--color-muted-foreground');
@@ -89,6 +93,7 @@ export function PreviewDialog({
                             conversationId={selectedConversation.id}
                             currentUserId={currentUserId}
                             participantNames={participantNames}
+                            onSelectMessage={onSelectMessage}
                         />
                     ) : (
                         <Text className="py-4 text-sm text-muted-foreground">
@@ -103,6 +108,8 @@ export function PreviewDialog({
                             conversationId={selectedConversation.id}
                             currentUserId={currentUserId}
                             participantNames={participantNames}
+                            onSelectMessage={onSelectMessage}
+                            onUnpinMessage={onUnpinMessage}
                         />
                     ) : (
                         <Text className="py-4 text-sm text-muted-foreground">

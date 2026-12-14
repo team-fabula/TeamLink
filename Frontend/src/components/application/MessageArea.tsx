@@ -1,7 +1,15 @@
 import { Pin, Send } from 'lucide-react-native';
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ComponentRef,
+} from 'react';
 import {
     ActivityIndicator,
+    Animated,
     Platform,
     Pressable,
     ScrollView,
@@ -38,7 +46,9 @@ type MessageListProps = {
     olderCursor: HistoryCursor | null;
     loadingOlder: boolean;
     olderError: string | null;
+    messageNavigationTargetId: string | null;
     onLoadOlder: () => Promise<void>;
+    onMessageNavigationHandled: () => void;
     onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
     onSetMessagePinned: (messageId: string, isPinned: boolean) => Promise<void>;
     onDeleteMessage: (messageId: string) => Promise<void>;
@@ -69,6 +79,41 @@ function canGroupMessages(previous: Message, current: Message) {
         elapsed < MESSAGE_GROUP_WINDOW_MS &&
         previousDate.toDateString() === currentDate.toDateString()
     );
+}
+
+function useFlashOpacity(version: number) {
+    const [opacity] = useState(() => new Animated.Value(0));
+
+    useEffect(() => {
+        if (version === 0) {
+            opacity.setValue(0);
+            return;
+        }
+
+        const animation = startFlashAnimation(opacity);
+        return () => animation.stop();
+    }, [opacity, version]);
+
+    return opacity;
+}
+
+function startFlashAnimation(opacity: Animated.Value) {
+    opacity.stopAnimation();
+    opacity.setValue(0);
+    const animation = Animated.sequence([
+        Animated.timing(opacity, {
+            toValue: 0.65,
+            duration: 140,
+            useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+            toValue: 0,
+            duration: 720,
+            useNativeDriver: true,
+        }),
+    ]);
+    animation.start();
+    return animation;
 }
 
 function formatMessageTime(createdAt: string) {
@@ -213,6 +258,7 @@ function MessageRow({
     participantNames,
     isGroupedWithPrevious,
     isGroupedWithNext,
+    highlightVersion,
     editingMessageId,
     activeMessageActionsId,
     isCompact,
@@ -225,6 +271,7 @@ function MessageRow({
     onStartEditing,
     onCancelEditing,
     onSaveMessageEdit,
+    onMessageLayout,
     onToggleMessageActions,
     onToggleMessagePopover,
     onCloseMessagePopover,
@@ -234,6 +281,7 @@ function MessageRow({
     participantNames: Record<string, string>;
     isGroupedWithPrevious: boolean;
     isGroupedWithNext: boolean;
+    highlightVersion: number;
     editingMessageId: string | null;
     activeMessageActionsId: string | null;
     isCompact: boolean;
@@ -246,10 +294,12 @@ function MessageRow({
     onStartEditing: (messageId: string) => void;
     onCancelEditing: () => void;
     onSaveMessageEdit: (messageId: string, content: string) => Promise<void>;
+    onMessageLayout: (messageId: string, y: number) => void;
     onToggleMessageActions: (messageId: string) => void;
     onToggleMessagePopover: (messageId: string, type: MessagePopoverType) => void;
     onCloseMessagePopover: () => void;
 }) {
+    const highlightOpacity = useFlashOpacity(highlightVersion);
     const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
     const canEdit =
         isOwnMessage &&
@@ -285,6 +335,7 @@ function MessageRow({
 
     return (
         <Pressable
+            onLayout={(event) => onMessageLayout(message.id, event.nativeEvent.layout.y)}
             onHoverIn={isCompact ? undefined : () => onMessageHover(message.id)}
             style={{ zIndex: messagePopover ? 50 : 0 }}
             className={`group relative w-full ${isGroupedWithNext ? 'mb-1' : 'mb-5'} ${isOwnMessage ? 'items-end' : 'items-start'}`}
@@ -315,7 +366,7 @@ function MessageRow({
                         onPress={isCompact ? undefined : () => onToggleMessageActions(message.id)}
                         onLongPress={isCompact ? () => onOpenCompactMenu(message.id) : undefined}
                         style={{ maxWidth: '78%' }}
-                        className={`rounded-2xl px-4 py-3 ${isOwnMessage ? 'rounded-tr-sm bg-primary' : 'rounded-tl-sm bg-muted'}`}
+                        className={`relative rounded-2xl px-4 py-3 ${isOwnMessage ? 'rounded-tr-sm bg-primary' : 'rounded-tl-sm bg-muted'}`}
                     >
                         {message.isPinned ? (
                             <View className="mb-1 flex-row items-center gap-1">
@@ -328,6 +379,11 @@ function MessageRow({
                         >
                             {message.isDeleted ? 'This message was deleted' : (message.content ?? '')}
                         </Text>
+                        <Animated.View
+                            pointerEvents="none"
+                            style={{ opacity: highlightOpacity }}
+                            className="absolute inset-0 rounded-2xl border-2 border-amber-300"
+                        />
                     </Pressable>
                 )}
 
@@ -395,7 +451,9 @@ export function MessageList({
     olderCursor,
     loadingOlder,
     olderError,
+    messageNavigationTargetId,
     onLoadOlder,
+    onMessageNavigationHandled,
     onChangeReaction,
     onSetMessagePinned,
     onDeleteMessage,
@@ -406,6 +464,7 @@ export function MessageList({
 
     const messagesScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
     const previousMessageIdsRef = useRef<string[] | null>(null);
+    const messageOffsetsRef = useRef(new Map<string, number>());
 
     const previousContentHeightRef = useRef(0);
     const scrollOffsetRef = useRef(0);
@@ -416,6 +475,11 @@ export function MessageList({
     const [activeMessageActionsId, setActiveMessageActionsId] = useState<string | null>(null);
     const [compactActionMessageId, setCompactActionMessageId] = useState<string | null>(null);
     const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+    const [highlightedMessage, setHighlightedMessage] = useState<{
+        id: string | null;
+        version: number;
+    }>({ id: null, version: 0 });
+    const [messageLayoutVersion, setMessageLayoutVersion] = useState(0);
     const compactActionMessage = messages.find(
         (message) => message.id === compactActionMessageId,
     ) ?? null;
@@ -449,6 +513,22 @@ export function MessageList({
                       !compactActionMessage.isDeleted,
               }
             : null;
+
+    const flashMessage = useCallback((messageId: string) => {
+        setHighlightedMessage((current) => ({
+            id: messageId,
+            version: current.version + 1,
+        }));
+    }, []);
+    const recordMessageLayout = useCallback(
+        (messageId: string, y: number) => {
+            messageOffsetsRef.current.set(messageId, y);
+            if (messageId === messageNavigationTargetId) {
+                setMessageLayoutVersion((current) => current + 1);
+            }
+        },
+        [messageNavigationTargetId],
+    );
 
     async function changeCompactMessageReaction(reactionType: ReactionType | null) {
         if (!compactActionMessage || !currentUserId) {
@@ -505,6 +585,42 @@ export function MessageList({
 
         previousMessageIdsRef.current = currentMessageIds;
     }, [messages]);
+
+    useEffect(() => {
+        if (!messageNavigationTargetId || loading || error || loadingOlder) return;
+
+        const targetIsLoaded = messages.some(
+            (message) => message.id === messageNavigationTargetId,
+        );
+        if (targetIsLoaded) {
+            const targetOffset = messageOffsetsRef.current.get(messageNavigationTargetId);
+            if (targetOffset === undefined) return;
+
+            messagesScrollRef.current?.scrollTo({
+                x: 0,
+                y: Math.max(0, targetOffset - 24),
+                animated: true,
+            });
+            flashMessage(messageNavigationTargetId);
+            onMessageNavigationHandled();
+            return;
+        }
+
+        if (olderCursor) {
+            messagesScrollRef.current?.scrollTo({ x: 0, y: 0, animated: true });
+        }
+        onMessageNavigationHandled();
+    }, [
+        error,
+        flashMessage,
+        loading,
+        loadingOlder,
+        messageLayoutVersion,
+        messageNavigationTargetId,
+        messages,
+        olderCursor,
+        onMessageNavigationHandled,
+    ]);
 
     // Popup dismissal logic
     useEffect(() => {
@@ -693,6 +809,12 @@ export function MessageList({
                             isGroupedWithNext={
                                 nextMessage !== undefined && canGroupMessages(message, nextMessage)
                             }
+                            highlightVersion={
+                                highlightedMessage.id === message.id
+                                    ? highlightedMessage.version
+                                    : 0
+                            }
+                            onMessageLayout={recordMessageLayout}
                             editingMessageId={editingMessageId}
                             activeMessageActionsId={activeMessageActionsId}
                             isCompact={isCompact}
