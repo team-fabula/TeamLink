@@ -30,7 +30,7 @@ export default function Login() {
     setLoading(true);
     try {
       await login(email.trim(), password);
-      router.replace('/home');
+      router.replace('/messaging');
     } catch (error) {
       setErrors(toFormErrors(error));
       setLoading(false);

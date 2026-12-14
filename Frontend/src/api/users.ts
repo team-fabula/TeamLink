@@ -16,3 +16,7 @@ export function getProfile() {
 export function updateProfile(changes: UpdateProfileRequest) {
   return request<UserProfile>('/User/me', { method: 'PATCH', body: changes });
 }
+
+export function getPublicUser(userId: string) {
+  return request<PublicUser>(`/User/${encodeURIComponent(userId)}`);
+}
