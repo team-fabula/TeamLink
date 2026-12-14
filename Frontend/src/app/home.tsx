@@ -399,7 +399,8 @@ export default function Home() {
               <Text style={styles.title}>Messages</Text>
               <Text style={styles.muted}>Your conversations</Text>
             </View>
-            <View style={styles.signOut}>
+            <View style={styles.headerButtons}>
+              <Button title="Settings" onPress={() => router.push('/settings')} />
               <Button title="Sign out" onPress={signOut} />
             </View>
           </View>
@@ -710,7 +711,7 @@ const styles = StyleSheet.create({
   },
   title: { color: colors.text, fontSize: fontSize.lg, fontWeight: '800' },
   muted: { color: colors.textMuted, fontSize: fontSize.md },
-  signOut: { width: 100 },
+  headerButtons: { width: 100, gap: spacing.sm },
   newConversationButton: {
     padding: spacing.md,
     gap: spacing.sm,

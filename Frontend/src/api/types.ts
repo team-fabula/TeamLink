@@ -66,6 +66,23 @@ export interface Participant {
   role: ParticipantRole;
 }
 
+// What GET /User/me and PATCH /User/me return: the signed-in user's own profile.
+export interface UserProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  avatarUrl: string | null;
+  bio: string | null;
+}
+
+// Fields that can be changed. Leave one out to keep it as it is.
+export interface UpdateProfileRequest {
+  firstName?: string;
+  lastName?: string;
+  bio?: string;
+}
+
 export interface PublicUser {
   id: string;
   firstName: string;
