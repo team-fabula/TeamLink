@@ -643,7 +643,9 @@ export default function Home() {
                       </>
                     ) : (
                       <>
-                        <Text style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}>
+                        <Text
+                          style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}
+                        >
                           {message.isDeleted ? 'This message was deleted.' : message.content}
                         </Text>
                         {isOwnMessage && !message.isDeleted && (
