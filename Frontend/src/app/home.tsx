@@ -37,7 +37,7 @@ import { colors, fontSize, radius, spacing } from '@/theme';
 type RealtimeEvent = {
   type: string;
   conversationId: string | null;
-  payload?: { message?: Message };
+  payload?: { message?: Message; messageId?: string; content?: string };
 };
 
 function appendMessage(messages: Message[], message: Message) {
@@ -123,9 +123,25 @@ export default function Home() {
     let active = true;
 
     const handleEvent = (event: RealtimeEvent) => {
-      const message = event.payload?.message;
       const conversationId = event.conversationId;
-      if (event.type !== 'MessageSent' || !conversationId || !message) return;
+      if (!conversationId) return;
+
+      if (event.type === 'MessageEdited') {
+        const { messageId, content } = event.payload ?? {};
+        if (!messageId || typeof content !== 'string') return;
+
+        if (activeConversationIdRef.current === conversationId) {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === messageId ? { ...message, content } : message,
+            ),
+          );
+        }
+        return;
+      }
+
+      const message = event.payload?.message;
+      if (event.type !== 'MessageSent' || !message) return;
 
       if (activeConversationIdRef.current === conversationId) {
         setMessages((current) => appendMessage(current, message));
