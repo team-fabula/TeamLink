@@ -45,7 +45,7 @@ export default function Register() {
         lastName: values.lastName.trim(),
         email: values.email.trim(),
       });
-      router.replace('/home');
+      router.replace('/messaging');
     } catch (error) {
       setErrors(toFormErrors(error));
       setLoading(false);

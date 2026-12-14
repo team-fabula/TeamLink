@@ -45,12 +45,36 @@ export interface Conversation {
   unreadCount: number;
 }
 
+export type ReactionType = 'LIKE' | 'LOVE' | 'LAUGH' | 'SAD' | 'THUMBS_UP';
+
+export interface MessageReaction {
+  userId: string | null;
+  reactionType: ReactionType;
+}
+
 export interface Message {
   id: string;
+  conversationId: string;
   senderId: string | null;
+  type: 'TEXT' | 'FILE' | 'SYSTEM';
   content: string | null;
   isDeleted: boolean;
   createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  isPinned: boolean;
+  reactions: MessageReaction[];
+}
+
+export interface ShortMessage {
+  id: string;
+  conversationId: string;
+  senderId: string | null;
+  type: 'TEXT' | 'FILE' | 'SYSTEM';
+  content: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  isPinned: boolean;
 }
 
 export interface MessagePage {
@@ -63,7 +87,9 @@ export interface Participant {
   userId: string;
   firstName: string;
   lastName: string;
+  avatarUrl: string | null;
   role: ParticipantRole;
+  joinedAt: string;
 }
 
 // What GET /User/me and PATCH /User/me return: the signed-in user's own profile.
