@@ -78,6 +78,8 @@ export function MessageActionControls({
     onSetPinned,
     canDelete,
     onDelete,
+    canEdit,
+    onEdit,
     onTogglePopover,
     onClosePopover,
 }: {
@@ -92,6 +94,8 @@ export function MessageActionControls({
     onSetPinned: (isPinned: boolean) => Promise<void>;
     canDelete: boolean;
     onDelete: () => Promise<void>;
+    canEdit: boolean;
+    onEdit: () => void;
     onTogglePopover: (type: MessagePopoverType) => void;
     onClosePopover: () => void;
 }) {
@@ -158,6 +162,13 @@ export function MessageActionControls({
         }
     }
 
+    function handleEdit() {
+        if (isActionPending || !canEdit) return;
+
+        onClosePopover();
+        onEdit();
+    }
+
     const longMessage = (message.content?.length ?? 100) > 7;
 
     return (
@@ -215,9 +226,11 @@ export function MessageActionControls({
                         className={`absolute bottom-full z-50 -mb-1 w-40 max-w-[calc(100vw-32px)] rounded-xl border border-border bg-card p-1 shadow-lg ${(isOwnMessage && longMessage) || (!isOwnMessage && !longMessage) ? '-left-5' : '-right-5'
                             }`}
                     >
-                        {isOwnMessage ? (
+                        {canEdit ? (
                             <Button
                                 variant="ghost"
+                                disabled={isActionPending}
+                                onPress={handleEdit}
                                 className="h-9 w-full flex-row justify-start gap-2 rounded-lg px-3"
                             >
                                 <Pencil size={15} color={mutedForeground} className="text-muted-foreground" />
@@ -266,6 +279,7 @@ export type MessageActionSheetMessage = {
     own: boolean;
     isDeleted: boolean;
     isPinned: boolean;
+    canEdit: boolean;
 };
 
 export function MessageActionSheet({
@@ -277,6 +291,7 @@ export function MessageActionSheet({
     onSetPinned,
     canDelete,
     onDelete,
+    onEdit,
     onClose,
 }: {
     message: MessageActionSheetMessage | null;
@@ -287,6 +302,7 @@ export function MessageActionSheet({
     onSetPinned: (isPinned: boolean) => Promise<void>;
     canDelete: boolean;
     onDelete: () => Promise<void>;
+    onEdit: () => void;
     onClose: () => void;
 }) {
     const { height } = useWindowDimensions();
@@ -304,7 +320,7 @@ export function MessageActionSheet({
     const [dismissingMessageId, setDismissingMessageId] = useState<string | null>(null);
     const isDismissing = messageId !== undefined && messageId === dismissingMessageId;
 
-    const dismiss = useCallback(() => {
+    const dismiss = useCallback((afterDismiss?: () => void) => {
         if (isDismissing || !messageId) return;
 
         setDismissingMessageId(messageId);
@@ -321,7 +337,10 @@ export function MessageActionSheet({
             }),
         ]).start(({ finished }) => {
             setDismissingMessageId(null);
-            if (finished) onClose();
+            if (finished) {
+                onClose();
+                afterDismiss?.();
+            }
         });
     }, [
         backdropOpacity,
@@ -456,7 +475,7 @@ export function MessageActionSheet({
             visible
             transparent
             animationType="none"
-            onRequestClose={dismiss}
+            onRequestClose={() => dismiss()}
         >
             <View className="flex-1 justify-end">
                 <Animated.View
@@ -467,7 +486,7 @@ export function MessageActionSheet({
                 <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Dismiss message actions"
-                    onPress={dismiss}
+                    onPress={() => dismiss()}
                     className="absolute inset-0"
                 />
                 <Animated.View
@@ -496,9 +515,11 @@ export function MessageActionSheet({
                     {reactionError ? (
                         <Text className="mb-2 text-sm text-destructive">{reactionError}</Text>
                     ) : null}
-                    {message.own ? (
+                    {message.canEdit ? (
                         <Button
                             variant="ghost"
+                            disabled={isActionPending}
+                            onPress={() => dismiss(onEdit)}
                             className="h-11 w-full flex-row justify-start gap-3 rounded-lg px-3"
                         >
                             <Pencil size={17} color={mutedForeground} className="text-muted-foreground" />

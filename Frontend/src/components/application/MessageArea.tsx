@@ -41,6 +41,7 @@ type MessageListProps = {
     onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
     onSetMessagePinned: (messageId: string, isPinned: boolean) => Promise<void>;
     onDeleteMessage: (messageId: string) => Promise<void>;
+    onEditMessage: (messageId: string, content: string) => Promise<void>;
 };
 
 function formatMessageTime(createdAt: string) {
@@ -65,10 +66,125 @@ function formatMessageTime(createdAt: string) {
     return `${dateLabel} ${time}`;
 }
 
+type WebKeyPressEvent = {
+    nativeEvent: {
+        key: string;
+        shiftKey?: boolean;
+        ctrlKey?: boolean;
+        metaKey?: boolean;
+        isComposing?: boolean;
+    };
+    preventDefault: () => void;
+};
+
+function InlineMessageEditor({
+    initialContent,
+    isPinned,
+    onSave,
+    onCancel,
+}: {
+    initialContent: string;
+    isPinned: boolean;
+    onSave: (content: string) => Promise<void>;
+    onCancel: () => void;
+}) {
+    const [draft, setDraft] = useState(initialContent);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    async function saveMessage() {
+        const content = draft.trim();
+        if (!content || content === initialContent.trim() || saving) return;
+
+        setSaving(true);
+        setError(null);
+        try {
+            await onSave(content);
+            onCancel();
+        } catch (cause) {
+            setError(cause instanceof Error ? cause.message : 'Could not edit the message.');
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    function handleWebKeyPress(event: WebKeyPressEvent) {
+        if (saving || event.nativeEvent.isComposing) return;
+
+        if (event.nativeEvent.key === 'Escape') {
+            event.preventDefault();
+            onCancel();
+            return;
+        }
+
+        if (
+            event.nativeEvent.key !== 'Enter' ||
+            event.nativeEvent.shiftKey ||
+            !(event.nativeEvent.ctrlKey || event.nativeEvent.metaKey)
+        ) {
+            return;
+        }
+
+        event.preventDefault();
+        void saveMessage();
+    }
+
+    return (
+        <View
+            style={{ maxWidth: '90%' }}
+            className="w-full rounded-2xl border border-border bg-card p-3"
+        >
+            {isPinned ? (
+                <View className="mb-2 flex-row items-center gap-1">
+                    <Pin size={12} className="text-muted-foreground" />
+                    <Text className="text-[10px] text-muted-foreground">Pinned</Text>
+                </View>
+            ) : null}
+            <Textarea
+                accessibilityLabel="Edit message"
+                autoFocus
+                value={draft}
+                onChangeText={(value) => {
+                    setDraft(value);
+                    setError(null);
+                }}
+                onKeyPress={Platform.OS === 'web' ? handleWebKeyPress : undefined}
+                maxLength={4000}
+                editable={!saving}
+                className="min-h-24 max-h-48 rounded-xl bg-secondary px-3 py-2 text-sm"
+            />
+            <View className="mt-2 flex-row justify-end gap-2">
+                <Button
+                    variant="ghost"
+                    disabled={saving}
+                    onPress={onCancel}
+                    className="h-9 px-3"
+                >
+                    <Text>Cancel</Text>
+                </Button>
+                <Button
+                    disabled={
+                        saving ||
+                        !draft.trim() ||
+                        draft.trim() === initialContent.trim()
+                    }
+                    onPress={() => void saveMessage()}
+                    className="h-9 px-3"
+                >
+                    {saving ? <ActivityIndicator size="small" /> : null}
+                    <Text>{saving ? 'Saving...' : 'Save'}</Text>
+                </Button>
+            </View>
+            {error ? <Text className="mt-2 text-sm text-destructive">{error}</Text> : null}
+        </View>
+    );
+}
+
 function MessageRow({
     message,
     currentUserId,
     participantNames,
+    editingMessageId,
     activeMessageActionsId,
     isCompact,
     openMessagePopover,
@@ -77,6 +193,9 @@ function MessageRow({
     onChangeReaction,
     onSetMessagePinned,
     onDeleteMessage,
+    onStartEditing,
+    onCancelEditing,
+    onSaveMessageEdit,
     onToggleMessageActions,
     onToggleMessagePopover,
     onCloseMessagePopover,
@@ -84,6 +203,7 @@ function MessageRow({
     message: Message;
     currentUserId: string | null;
     participantNames: Record<string, string>;
+    editingMessageId: string | null;
     activeMessageActionsId: string | null;
     isCompact: boolean;
     openMessagePopover: OpenMessagePopover;
@@ -92,11 +212,20 @@ function MessageRow({
     onChangeReaction: (messageId: string, reactionType: ReactionType | null) => Promise<void>;
     onSetMessagePinned: (messageId: string, isPinned: boolean) => Promise<void>;
     onDeleteMessage: (messageId: string) => Promise<void>;
+    onStartEditing: (messageId: string) => void;
+    onCancelEditing: () => void;
+    onSaveMessageEdit: (messageId: string, content: string) => Promise<void>;
     onToggleMessageActions: (messageId: string) => void;
     onToggleMessagePopover: (messageId: string, type: MessagePopoverType) => void;
     onCloseMessagePopover: () => void;
 }) {
     const isOwnMessage = currentUserId !== null && message.senderId === currentUserId;
+    const canEdit =
+        isOwnMessage &&
+        message.type === 'TEXT' &&
+        !message.isDeleted &&
+        message.content !== null;
+    const isEditing = editingMessageId === message.id && canEdit;
     const author = isOwnMessage
         ? null
         : message.senderId
@@ -130,58 +259,71 @@ function MessageRow({
             className={`group relative mb-5 w-full ${isOwnMessage ? 'items-end' : 'items-start'}`}
         >
             <Text className={`mb-1.5 text-xs font-medium text-muted-foreground ${isOwnMessage ? 'mr-1 text-right' : 'ml-1'}`}>
-                {author && `${author} · `}{time}
+                {author && `${author} · `}{time}{message.editedAt && !message.isDeleted ? ' · edited' : ''}
             </Text>
             <View className={`w-full flex-row items-center gap-1 ${isOwnMessage ? 'flex-row-reverse' : ''}`}>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                        isCompact
-                            ? `Show actions for ${author || 'Your'}s message`
-                            : isActive
-                              ? 'Hide message actions'
-                              : 'Show message actions'
-                    }
-                    onPress={isCompact ? undefined : () => onToggleMessageActions(message.id)}
-                    onLongPress={isCompact ? () => onOpenCompactMenu(message.id) : undefined}
-                    style={{ maxWidth: '78%' }}
-                    className={`rounded-2xl px-4 py-3 ${isOwnMessage ? 'rounded-tr-sm bg-primary' : 'rounded-tl-sm bg-muted'}`}
-                >
-                    {message.isPinned ? (
-                        <View className="mb-1 flex-row items-center gap-1">
-                            <Pin size={12} color={mutedForeground} className="text-muted-foreground" />
-                            <Text className="text-[10px] text-muted-foreground">Pinned</Text>
-                        </View>
-                    ) : null}
-                    <Text
-                        className={`leading-5 text-sm ${isOwnMessage ? 'text-primary-foreground' : ''} ${message.isDeleted ? 'italic' : ''}`}
-                    >
-                        {message.isDeleted ? 'This message was deleted' : (message.content ?? '')}
-                    </Text>
-                </Pressable>
-
-                <View
-                    nativeID={`message-action-controls-${message.id}`}
-                    className={`shrink-0 ${isCompact ? 'hidden' : `flex-row items-center gap-0.5 ${isActive ? 'opacity-100' : 'opacity-0 md:group-hover:opacity-100'}`}`}
-                >
-                    <MessageActionControls
-                        message={message}
-                        author={author ?? 'your'}
-                        isOwnMessage={isOwnMessage}
-                        openPopover={messagePopover}
-                        selectedReaction={selectedReaction}
-                        canReact={currentUserId !== null && !message.isDeleted}
-                        canPin={currentUserId !== null && !message.isDeleted}
-                        onChangeReaction={(reactionType) =>
-                            onChangeReaction(message.id, reactionType)
-                        }
-                        onSetPinned={(isPinned) => onSetMessagePinned(message.id, isPinned)}
-                        canDelete={currentUserId !== null && isOwnMessage && !message.isDeleted}
-                        onDelete={() => onDeleteMessage(message.id)}
-                        onTogglePopover={(type) => onToggleMessagePopover(message.id, type)}
-                        onClosePopover={onCloseMessagePopover}
+                {isEditing ? (
+                    <InlineMessageEditor
+                        initialContent={message.content ?? ''}
+                        isPinned={message.isPinned}
+                        onSave={(content) => onSaveMessageEdit(message.id, content)}
+                        onCancel={onCancelEditing}
                     />
-                </View>
+                ) : (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                            isCompact
+                                ? `Show actions for ${author || 'Your'}s message`
+                                : isActive
+                                  ? 'Hide message actions'
+                                  : 'Show message actions'
+                        }
+                        onPress={isCompact ? undefined : () => onToggleMessageActions(message.id)}
+                        onLongPress={isCompact ? () => onOpenCompactMenu(message.id) : undefined}
+                        style={{ maxWidth: '78%' }}
+                        className={`rounded-2xl px-4 py-3 ${isOwnMessage ? 'rounded-tr-sm bg-primary' : 'rounded-tl-sm bg-muted'}`}
+                    >
+                        {message.isPinned ? (
+                            <View className="mb-1 flex-row items-center gap-1">
+                                <Pin size={12} color={mutedForeground} className="text-muted-foreground" />
+                                <Text className="text-[10px] text-muted-foreground">Pinned</Text>
+                            </View>
+                        ) : null}
+                        <Text
+                            className={`leading-5 text-sm ${isOwnMessage ? 'text-primary-foreground' : ''} ${message.isDeleted ? 'italic' : ''}`}
+                        >
+                            {message.isDeleted ? 'This message was deleted' : (message.content ?? '')}
+                        </Text>
+                    </Pressable>
+                )}
+
+                {!isEditing ? (
+                    <View
+                        nativeID={`message-action-controls-${message.id}`}
+                        className={`shrink-0 ${isCompact ? 'hidden' : `flex-row items-center gap-0.5 ${isActive ? 'opacity-100' : 'opacity-0 md:group-hover:opacity-100'}`}`}
+                    >
+                        <MessageActionControls
+                            message={message}
+                            author={author ?? 'your'}
+                            isOwnMessage={isOwnMessage}
+                            openPopover={messagePopover}
+                            selectedReaction={selectedReaction}
+                            canReact={currentUserId !== null && !message.isDeleted}
+                            canPin={currentUserId !== null && !message.isDeleted}
+                            onChangeReaction={(reactionType) =>
+                                onChangeReaction(message.id, reactionType)
+                            }
+                            onSetPinned={(isPinned) => onSetMessagePinned(message.id, isPinned)}
+                            canDelete={currentUserId !== null && isOwnMessage && !message.isDeleted}
+                            onDelete={() => onDeleteMessage(message.id)}
+                            canEdit={canEdit}
+                            onEdit={() => onStartEditing(message.id)}
+                            onTogglePopover={(type) => onToggleMessagePopover(message.id, type)}
+                            onClosePopover={onCloseMessagePopover}
+                        />
+                    </View>
+                ) : null}
             </View>
 
             {reactions.length > 0 ? (
@@ -224,6 +366,7 @@ export function MessageList({
     onChangeReaction,
     onSetMessagePinned,
     onDeleteMessage,
+    onEditMessage,
 }: MessageListProps) {
     const { width } = useWindowDimensions();
     const isCompact = Platform.OS !== 'web' || width < 768;
@@ -239,6 +382,7 @@ export function MessageList({
     const [openMessagePopover, setOpenMessagePopover] = useState<OpenMessagePopover>(null);
     const [activeMessageActionsId, setActiveMessageActionsId] = useState<string | null>(null);
     const [compactActionMessageId, setCompactActionMessageId] = useState<string | null>(null);
+    const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
     const compactActionMessage = messages.find(
         (message) => message.id === compactActionMessageId,
     ) ?? null;
@@ -264,6 +408,12 @@ export function MessageList({
                       compactActionMessage.senderId === currentUserId,
                   isDeleted: compactActionMessage.isDeleted,
                   isPinned: compactActionMessage.isPinned,
+                  canEdit:
+                      currentUserId !== null &&
+                      compactActionMessage.senderId === currentUserId &&
+                      compactActionMessage.type === 'TEXT' &&
+                      compactActionMessage.content !== null &&
+                      !compactActionMessage.isDeleted,
               }
             : null;
 
@@ -350,6 +500,22 @@ export function MessageList({
         setOpenMessagePopover(null);
         setActiveMessageActionsId(null);
         setCompactActionMessageId(null);
+    }
+
+    function startEditingMessage(messageId: string) {
+        const message = messages.find((item) => item.id === messageId);
+        if (
+            !message ||
+            message.senderId !== currentUserId ||
+            message.type !== 'TEXT' ||
+            message.content === null ||
+            message.isDeleted
+        ) {
+            return;
+        }
+
+        setEditingMessageId(messageId);
+        dismissMessageActions();
     }
 
     function handleMessageHover(messageId: string) {
@@ -482,6 +648,7 @@ export function MessageList({
                         message={message}
                         currentUserId={currentUserId}
                         participantNames={participantNames}
+                        editingMessageId={editingMessageId}
                         activeMessageActionsId={activeMessageActionsId}
                         isCompact={isCompact}
                         openMessagePopover={openMessagePopover}
@@ -490,6 +657,9 @@ export function MessageList({
                         onChangeReaction={onChangeReaction}
                         onSetMessagePinned={onSetMessagePinned}
                         onDeleteMessage={onDeleteMessage}
+                        onStartEditing={startEditingMessage}
+                        onCancelEditing={() => setEditingMessageId(null)}
+                        onSaveMessageEdit={onEditMessage}
                         onToggleMessageActions={toggleMessageActions}
                         onToggleMessagePopover={toggleMessagePopover}
                         onCloseMessagePopover={closeMessagePopover}
@@ -509,6 +679,9 @@ export function MessageList({
                     !compactActionMessage.isDeleted
                 }
                 onDelete={deleteCompactMessage}
+                onEdit={() => {
+                    if (compactActionMessage) startEditingMessage(compactActionMessage.id);
+                }}
                 onClose={dismissMessageActions}
             />
         </View>
@@ -522,15 +695,6 @@ type MessageComposerProps = {
     onSendMessage: (content: string) => Promise<Message | null>;
     onMessageSent: (message: Message) => void;
     onClearSendError: () => void;
-};
-
-type WebKeyPressEvent = {
-    nativeEvent: {
-        key: string;
-        shiftKey?: boolean;
-        isComposing?: boolean;
-    };
-    preventDefault: () => void;
 };
 
 export function MessageComposer({
