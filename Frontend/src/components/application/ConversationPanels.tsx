@@ -9,6 +9,8 @@ import {
     Shield,
     ShieldCheck,
     Settings2,
+    Trash2,
+    UserPlus,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -42,9 +44,7 @@ export function PersonAvatar({
     return (
         <Avatar alt={`Avatar for ${initials}`} className={sizeClassName}>
             <AvatarFallback className={avatarColors.background + ' ' + className}>
-                <Text className={`text-xs font-semibold ${avatarColors.foreground}`}>
-                    {initials}
-                </Text>
+                <Text className={`text-xs font-semibold ${avatarColors.foreground}`}>{initials}</Text>
             </AvatarFallback>
         </Avatar>
     );
@@ -104,9 +104,7 @@ function ConversationList({
             ) : conversations.length === 0 ? (
                 <View className="gap-1 px-4 py-6">
                     <Text className="text-sm font-semibold">No conversations yet</Text>
-                    <Text className="text-sm text-muted-foreground">
-                        Your chats will show up here.
-                    </Text>
+                    <Text className="text-sm text-muted-foreground">Your chats will show up here.</Text>
                 </View>
             ) : (
                 conversations.map((conversation) => {
@@ -118,19 +116,15 @@ function ConversationList({
                             accessibilityRole="button"
                             accessibilityLabel={`Open ${title}`}
                             onPress={() => onSelectConversation(conversation.id)}
-                            className={`flex-row items-center gap-3 border-b border-border/70 px-4 py-4 ${
-                                conversation.id === selectedConversationId ? 'bg-accent/80' : ''
-                            }`}
+                            className={`flex-row items-center gap-3 border-b border-border/70 px-4 py-4 ${conversation.id === selectedConversationId ? 'bg-accent/80' : ''
+                                }`}
                         >
                             <PersonAvatar initials={getInitials(title)} />
                             <View className="min-w-0 flex-1 gap-1">
                                 <Text className="flex-1 text-sm font-semibold" numberOfLines={1}>
                                     {title}
                                 </Text>
-                                <Text
-                                    className="flex-1 text-xs text-muted-foreground"
-                                    numberOfLines={1}
-                                >
+                                <Text className="flex-1 text-xs text-muted-foreground" numberOfLines={1}>
                                     {conversation.lastMessage?.content ?? 'No messages yet'}
                                 </Text>
                             </View>
@@ -181,11 +175,7 @@ export function ConversationSidebar({
                         onPress={onCreateConversation}
                         className="size-10 bg-primary"
                     >
-                        <PenLine
-                            size={17}
-                            color={primaryForeground}
-                            className="text-primary-foreground"
-                        />
+                        <PenLine size={17} color={primaryForeground} className="text-primary-foreground" />
                     </Button>
                 </View>
                 <View className="flex-row items-center">
@@ -237,11 +227,7 @@ export function NavigationRail({ className, initials }: { className: string; ini
                     <LogOut size={19} color={mutedForeground} className="text-muted-foreground" />
                 </RailButton>
                 <RailButton label="Settings">
-                    <Settings2
-                        size={19}
-                        color={mutedForeground}
-                        className="text-muted-foreground"
-                    />
+                    <Settings2 size={19} color={mutedForeground} className="text-muted-foreground" />
                 </RailButton>
                 <PersonAvatar initials={initials} />
             </View>
@@ -259,6 +245,9 @@ export function ConversationDetailsPanel({
     onBack,
     onShowUserInfo,
     onChangeParticipantRole,
+    onRemoveParticipant,
+    onAddParticipants,
+    onLeaveGroup,
 }: {
     className: string;
     conversation: Conversation;
@@ -269,19 +258,27 @@ export function ConversationDetailsPanel({
     onBack?: () => void;
     onShowUserInfo: (userId: string) => void;
     onChangeParticipantRole: (participantId: string, role: ParticipantRole) => Promise<void>;
+    onRemoveParticipant: (participantId: string) => Promise<void>;
+    onAddParticipants: () => void;
+    onLeaveGroup: () => Promise<void>;
 }) {
     const mutedForeground = useCSSVariable('--color-muted-foreground');
+    const destructive = useCSSVariable('--color-destructive');
     const isGroup = conversation.type === 'GROUP';
     const canManageRoles = isGroup && conversation.role === 'ADMIN';
     const conversationName = conversation.name ?? 'Conversation';
     const [changingParticipantId, setChangingParticipantId] = useState<string | null>(null);
     const [roleChangeError, setRoleChangeError] = useState<string | null>(null);
+    const [removingParticipantId, setRemovingParticipantId] = useState<string | null>(null);
+    const [removeParticipantError, setRemoveParticipantError] = useState<string | null>(null);
+    const [leavingGroup, setLeavingGroup] = useState(false);
+    const [leaveGroupError, setLeaveGroupError] = useState<string | null>(null);
     const detailParticipants = isGroup
         ? participants
         : participants.filter((participant) => participant.userId !== currentUserId);
 
     async function changeParticipantRole(participant: Participant) {
-        if (changingParticipantId) return;
+        if (changingParticipantId || removingParticipantId) return;
 
         setChangingParticipantId(participant.userId);
         setRoleChangeError(null);
@@ -299,6 +296,35 @@ export function ConversationDetailsPanel({
         }
     }
 
+    async function removeGroupParticipant(participant: Participant) {
+        if (changingParticipantId || removingParticipantId) return;
+
+        setRemovingParticipantId(participant.userId);
+        setRemoveParticipantError(null);
+        try {
+            await onRemoveParticipant(participant.userId);
+        } catch (cause) {
+            setRemoveParticipantError(
+                cause instanceof Error ? cause.message : 'Could not remove the participant.',
+            );
+        } finally {
+            setRemovingParticipantId(null);
+        }
+    }
+
+    async function leaveGroup() {
+        if (leavingGroup) return;
+
+        setLeavingGroup(true);
+        setLeaveGroupError(null);
+        try {
+            await onLeaveGroup();
+        } catch (cause) {
+            setLeaveGroupError(cause instanceof Error ? cause.message : 'Could not leave the group.');
+            setLeavingGroup(false);
+        }
+    }
+
     return (
         <View className={`flex-col bg-card ${className}`}>
             <ScrollView
@@ -308,10 +334,7 @@ export function ConversationDetailsPanel({
                 className="flex-1"
             >
                 <View className="relative items-center gap-2 px-5 py-7">
-                    <PersonAvatar
-                        initials={getInitials(conversationName)}
-                        sizeClassName="size-16"
-                    />
+                    <PersonAvatar initials={getInitials(conversationName)} sizeClassName="size-16" />
                     {onBack ? (
                         <Button
                             variant="ghost"
@@ -320,11 +343,7 @@ export function ConversationDetailsPanel({
                             onPress={onBack}
                             className="absolute left-5 top-7 z-10 size-8"
                         >
-                            <ArrowLeft
-                                size={24}
-                                color={mutedForeground}
-                                className="text-muted-foreground"
-                            />
+                            <ArrowLeft size={24} color={mutedForeground} className="text-muted-foreground" />
                         </Button>
                     ) : null}
                     <Text className="mt-1 text-base font-semibold">{conversationName}</Text>
@@ -343,26 +362,18 @@ export function ConversationDetailsPanel({
                         {isGroup ? 'Participants' : 'Contact'}
                     </Text>
                     {!loadingParticipants && !participantsError ? (
-                        <Text className="text-xs text-muted-foreground">
-                            {detailParticipants.length}
-                        </Text>
+                        <Text className="text-xs text-muted-foreground">{detailParticipants.length}</Text>
                     ) : null}
                 </View>
                 {loadingParticipants ? (
-                    <Text className="px-5 py-3 text-sm text-muted-foreground">
-                        Loading participants...
-                    </Text>
+                    <Text className="px-5 py-3 text-sm text-muted-foreground">Loading participants...</Text>
                 ) : participantsError ? (
                     <Text className="px-5 py-3 text-sm text-destructive">{participantsError}</Text>
                 ) : detailParticipants.length > 0 ? (
                     detailParticipants.map((participant) => {
                         const isCurrentUser = participant.userId === currentUserId;
                         const name = `${participant.firstName} ${participant.lastName}`.trim();
-                        const role = isGroup
-                            ? participant.role === 'ADMIN'
-                                ? 'Admin'
-                                : 'Member'
-                            : 'Contact';
+                        const role = isGroup ? (participant.role === 'ADMIN' ? 'Admin' : 'Member') : 'Contact';
 
                         return (
                             <View
@@ -374,10 +385,7 @@ export function ConversationDetailsPanel({
                                     <Text className="text-xs font-medium" numberOfLines={1}>
                                         {isCurrentUser ? 'You' : name}
                                     </Text>
-                                    <Text
-                                        className="text-[11px] text-muted-foreground"
-                                        numberOfLines={1}
-                                    >
+                                    <Text className="text-[11px] text-muted-foreground" numberOfLines={1}>
                                         {role}
                                     </Text>
                                 </View>
@@ -389,44 +397,61 @@ export function ConversationDetailsPanel({
                                     onPress={() => onShowUserInfo(participant.userId)}
                                     className="size-8"
                                 >
-                                    <Info
-                                        size={20}
-                                        color={mutedForeground}
-                                        className="text-muted-foreground"
-                                    />
+                                    <Info size={20} color={mutedForeground} className="text-muted-foreground" />
                                 </Button>
                                 {canManageRoles && !isCurrentUser ? (
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        accessibilityLabel={
-                                            participant.role === 'ADMIN'
-                                                ? `Remove admin role from ${name}`
-                                                : `Make ${name} an admin`
-                                        }
-                                        disabled={changingParticipantId !== null}
-                                        onPress={() => void changeParticipantRole(participant)}
-                                        className="size-8"
-                                    >
-                                        {changingParticipantId === participant.userId ? (
-                                            <ActivityIndicator
-                                                size="small"
-                                                color={mutedForeground}
-                                            />
-                                        ) : participant.role === 'ADMIN' ? (
-                                            <ShieldCheck
-                                                size={18}
-                                                color={mutedForeground}
-                                                className="text-muted-foreground"
-                                            />
-                                        ) : (
-                                            <Shield
-                                                size={18}
-                                                color={mutedForeground}
-                                                className="text-muted-foreground"
-                                            />
-                                        )}
-                                    </Button>
+                                    <>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            accessibilityLabel={
+                                                participant.role === 'ADMIN'
+                                                    ? `Remove admin role from ${name}`
+                                                    : `Make ${name} an admin`
+                                            }
+                                            disabled={
+                                                changingParticipantId !== null ||
+                                                removingParticipantId !== null ||
+                                                leavingGroup
+                                            }
+                                            onPress={() => void changeParticipantRole(participant)}
+                                            className="size-8"
+                                        >
+                                            {changingParticipantId === participant.userId ? (
+                                                <ActivityIndicator size="small" color={mutedForeground} />
+                                            ) : participant.role === 'ADMIN' ? (
+                                                <ShieldCheck
+                                                    size={18}
+                                                    color={mutedForeground}
+                                                    className="text-muted-foreground"
+                                                />
+                                            ) : (
+                                                <Shield size={18} color={mutedForeground} className="text-muted-foreground" />
+                                            )}
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            accessibilityLabel={`Remove ${name} from group`}
+                                            disabled={
+                                                changingParticipantId !== null ||
+                                                removingParticipantId !== null ||
+                                                leavingGroup
+                                            }
+                                            onPress={() => void removeGroupParticipant(participant)}
+                                            className="size-8"
+                                        >
+                                            {removingParticipantId === participant.userId ? (
+                                                <ActivityIndicator size="small" color={destructive} />
+                                            ) : (
+                                                <Trash2
+                                                    size={18}
+                                                    color={destructive}
+                                                    className="text-destructive"
+                                                />
+                                            )}
+                                        </Button>
+                                    </>
                                 ) : null}
                             </View>
                         );
@@ -439,7 +464,12 @@ export function ConversationDetailsPanel({
                 {roleChangeError ? (
                     <Text className="px-5 pb-3 text-sm text-destructive">{roleChangeError}</Text>
                 ) : null}
-                {/*
+                {removeParticipantError ? (
+                    <Text className="px-5 pb-3 text-sm text-destructive">
+                        {removeParticipantError}
+                    </Text>
+                ) : null}
+
                 {isGroup ? (
                     <>
                         <View className="mx-1 my-3 h-px bg-border" />
@@ -448,6 +478,8 @@ export function ConversationDetailsPanel({
                                 variant="outline"
                                 className="w-full flex-row justify-start gap-2"
                                 accessibilityLabel="Add participants"
+                                disabled={loadingParticipants || participantsError !== null}
+                                onPress={onAddParticipants}
                             >
                                 <UserPlus size={16} color={mutedForeground} className="text-muted-foreground" />
                                 <Text>Add participants</Text>
@@ -456,34 +488,46 @@ export function ConversationDetailsPanel({
                                 variant="outline"
                                 className="w-full flex-row justify-start gap-2"
                                 accessibilityLabel="Leave group"
+                                disabled={
+                                    leavingGroup ||
+                                    changingParticipantId !== null ||
+                                    removingParticipantId !== null
+                                }
+                                onPress={() => void leaveGroup()}
                             >
-                                <LogOut size={16} color={mutedForeground} className="text-muted-foreground" />
-                                <Text>Leave group</Text>
+                                {leavingGroup ? (
+                                    <ActivityIndicator size="small" color={mutedForeground} />
+                                ) : (
+                                    <LogOut size={16} color={mutedForeground} className="text-muted-foreground" />
+                                )}
+                                <Text>{leavingGroup ? 'Leaving group...' : 'Leave group'}</Text>
                             </Button>
-                            {conversation.role === 'ADMIN' ? (
-                                <>
-                                    <Button
-                                        variant="outline"
-                                        className="w-full flex-row justify-start gap-2"
-                                        accessibilityLabel="Edit group details"
-                                    >
-                                        <PenLine size={16} color={mutedForeground} className="text-muted-foreground" />
-                                        <Text>Edit group details</Text>
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        className="w-full flex-row justify-start gap-2"
-                                        accessibilityLabel="Delete group"
-                                    >
-                                        <Trash2 size={16} className="text-destructive" />
-                                        <Text className="text-destructive">Delete group</Text>
-                                    </Button>
-                                </>
+                            {leaveGroupError ? (
+                                <Text className="text-sm text-destructive">{leaveGroupError}</Text>
                             ) : null}
+                            {/* {conversation.role === 'ADMIN' ? (
+                                                                <>
+                                                                        <Button
+                                                                                variant="outline"
+                                                                                className="w-full flex-row justify-start gap-2"
+                                                                                accessibilityLabel="Edit group details"
+                                                                        >
+                                                                                <PenLine size={16} color={mutedForeground} className="text-muted-foreground" />
+                                                                                <Text>Edit group details</Text>
+                                                                        </Button>
+                                                                        <Button
+                                                                                variant="outline"
+                                                                                className="w-full flex-row justify-start gap-2"
+                                                                                accessibilityLabel="Delete group"
+                                                                        >
+                                                                                <Trash2 size={16} className="text-destructive" />
+                                                                                <Text className="text-destructive">Delete group</Text>
+                                                                        </Button>
+                                                                </>
+                                                        ) : null} */}
                         </View>
                     </>
                 ) : null}
-                */}
             </ScrollView>
         </View>
     );
@@ -517,11 +561,7 @@ export function ConversationHeader({
                     onPress={onBack}
                     className="size-8 mr-2 md:hidden"
                 >
-                    <ArrowLeft
-                        size={24}
-                        color={mutedForeground}
-                        className="text-muted-foreground"
-                    />
+                    <ArrowLeft size={24} color={mutedForeground} className="text-muted-foreground" />
                 </Button>
                 <PersonAvatar initials={getInitials(title)} sizeClassName="size-8 md:size-10" />
                 <View className="min-w-0 flex-1 gap-1">

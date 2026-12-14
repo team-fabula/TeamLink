@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import type { Conversation } from '@/api/types';
+import { AddParticipantsContent } from '@/components/application/dialogs/AddParticipantsContent';
 import { CreateConversationContent } from '@/components/application/dialogs/CreateConversationContent';
 // import { PinnedMessagesContent } from '@/components/application/dialogs/PinnedMessagesContent';
 // import { SearchMessagesContent } from '@/components/application/dialogs/SearchMessagesContent';
@@ -12,6 +13,7 @@ import { Text } from '@/components/ui/text';
 
 const modalTitles = {
     create: 'New conversation',
+    addParticipants: 'Add participants',
     search: 'Search messages',
     pinned: 'Pinned messages',
     profile: 'User information',
@@ -23,13 +25,19 @@ export function PreviewDialog({
     activeModal,
     currentUserId,
     profileUserId,
+    selectedConversation,
+    existingParticipantIds,
     onConversationCreated,
+    onAddParticipants,
     onClose,
 }: {
     activeModal: ActiveModal;
     currentUserId: string | null;
     profileUserId: string | null;
+    selectedConversation: Conversation | null;
+    existingParticipantIds: string[];
     onConversationCreated: (conversation: Conversation) => void;
+    onAddParticipants: (participantIds: string[]) => Promise<void>;
     onClose: () => void;
 }) {
     const mutedForeground = useCSSVariable('--color-muted-foreground');
@@ -62,6 +70,14 @@ export function PreviewDialog({
                         currentUserId={currentUserId}
                         onClose={onClose}
                         onCreated={onConversationCreated}
+                    />
+                ) : null}
+                {activeModal === 'addParticipants' && selectedConversation?.type === 'GROUP' ? (
+                    <AddParticipantsContent
+                        key={selectedConversation.id}
+                        existingParticipantIds={existingParticipantIds}
+                        onClose={onClose}
+                        onAddParticipants={onAddParticipants}
                     />
                 ) : null}
                 {/* {activeModal === 'search' ? <SearchMessagesContent onClose={onClose} /> : null}
