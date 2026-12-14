@@ -8,6 +8,7 @@ type EventEnvelope<TType extends string, TPayload> = {
 
 export type ChatRealtimeEvent =
     | EventEnvelope<'MessageSent', { message: Message }>
+    | EventEnvelope<'Typing', { userId: string }>
     | EventEnvelope<'MessageEdited', { messageId: string; content: string; editedAt: string }>
     | EventEnvelope<'MessageDeleted', { messageId: string }>
     | EventEnvelope<

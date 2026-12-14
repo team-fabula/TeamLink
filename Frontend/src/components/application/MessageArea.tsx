@@ -860,18 +860,22 @@ type MessageComposerProps = {
     conversationName: string;
     sending: boolean;
     sendError: string | null;
+    typingText: string | null;
     onSendMessage: (content: string) => Promise<Message | null>;
     onMessageSent: (message: Message) => void;
     onClearSendError: () => void;
+    onTyping: () => void;
 };
 
 export function MessageComposer({
     conversationName,
     sending,
     sendError,
+    typingText,
     onSendMessage,
     onMessageSent,
     onClearSendError,
+    onTyping,
 }: MessageComposerProps) {
     const [draft, setDraft] = useState('');
     const [height, setHeight] = useState(44);
@@ -905,6 +909,9 @@ export function MessageComposer({
 
     return (
         <View className="bg-card md:bg-transparent md:mx-4 md:mb-4 md:rounded-lg p-3 md:p-0">
+            {typingText ? (
+                <Text className="mb-1 px-2 text-[0.7rem] text-muted-foreground">{typingText}</Text>
+            ) : null}
             {sendError ? (
                 <Text className="mb-2 text-sm text-destructive">{sendError}</Text>
             ) : null}
@@ -916,6 +923,7 @@ export function MessageComposer({
                     onChangeText={(value) => {
                         setDraft(value);
                         onClearSendError();
+                        if (value.trim()) onTyping();
                     }}
                     onContentSizeChange={(event) =>
                         setHeight(Math.min(128, Math.max(44, event.nativeEvent.contentSize.height + 12)))
