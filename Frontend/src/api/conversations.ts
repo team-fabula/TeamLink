@@ -32,6 +32,19 @@ export function sendMessage(conversationId: string, content: string) {
   });
 }
 
+export function editMessage(conversationId: string, messageId: string, content: string) {
+  return request<Message>(`/Conversation/${conversationId}/message/${messageId}`, {
+    method: 'PATCH',
+    body: { content },
+  });
+}
+
+export function deleteMessage(conversationId: string, messageId: string) {
+  return request<void>(`/Conversation/${conversationId}/message/${messageId}`, {
+    method: 'DELETE',
+  });
+}
+
 export function getConversationParticipants(conversationId: string) {
   return request<Participant[]>(`/Conversation/${conversationId}/participants`);
 }
