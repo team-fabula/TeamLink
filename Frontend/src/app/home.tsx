@@ -17,6 +17,7 @@ import { logout } from '@/api/auth';
 import {
   type HistoryCursor,
   createPrivateConversation,
+  deleteMessage,
   editMessage,
   getConversations,
   getConversationParticipants,
@@ -85,6 +86,8 @@ export default function Home() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [deleteConfirmMessageId, setDeleteConfirmMessageId] = useState<string | null>(null);
+  const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [participantNames, setParticipantNames] = useState<Record<string, string>>({});
   const [messageListReady, setMessageListReady] = useState(false);
   const [olderCursor, setOlderCursor] = useState<HistoryCursor | null>(null);
@@ -265,6 +268,7 @@ export default function Home() {
       setEditDraft('');
       setEditError(null);
       setDeleteConfirmMessageId(null);
+      setDeleteError(null);
       setParticipantNames({});
       setLoadingMessages(true);
       setMessageError(null);
@@ -294,13 +298,29 @@ export default function Home() {
     setEditError(null);
   }
 
-  function confirmDeleteMessage(messageId: string) {
-    setMessages((current) =>
-      current.map((message) =>
-        message.id === messageId ? { ...message, content: null, isDeleted: true } : message,
-      ),
-    );
-    setDeleteConfirmMessageId(null);
+  async function confirmDeleteMessage(messageId: string) {
+    const conversationId = activeConversationId;
+    if (!conversationId || deletingMessageId) return;
+
+    setDeletingMessageId(messageId);
+    setDeleteError(null);
+    try {
+      await deleteMessage(conversationId, messageId);
+      if (activeIdRef.current !== conversationId) return;
+
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === messageId ? { ...message, content: null, isDeleted: true } : message,
+        ),
+      );
+      setDeleteConfirmMessageId(null);
+    } catch (cause) {
+      if (activeIdRef.current === conversationId) {
+        setDeleteError(cause instanceof Error ? cause.message : 'Could not delete this message.');
+      }
+    } finally {
+      setDeletingMessageId(null);
+    }
   }
 
   async function saveMessageEdit(messageId: string) {
@@ -660,18 +680,26 @@ export default function Home() {
                         >
                           {message.isDeleted ? 'This message was deleted.' : message.content}
                         </Text>
-                        {isOwnMessage && !message.isDeleted && (
-                          deleteConfirmMessageId === message.id ? (
+                        {isOwnMessage &&
+                          !message.isDeleted &&
+                          (deleteConfirmMessageId === message.id ? (
                             <View style={styles.deletePrompt}>
                               <Text style={styles.deletePromptText}>Delete this message?</Text>
+                              <FormError message={deleteError ?? undefined} />
                               <View style={styles.messageActions}>
                                 <Button
                                   title="Delete"
-                                  onPress={() => confirmDeleteMessage(message.id)}
+                                  onPress={() => void confirmDeleteMessage(message.id)}
+                                  loading={deletingMessageId === message.id}
+                                  disabled={deletingMessageId !== null}
                                 />
                                 <Button
                                   title="Cancel"
-                                  onPress={() => setDeleteConfirmMessageId(null)}
+                                  onPress={() => {
+                                    setDeleteConfirmMessageId(null);
+                                    setDeleteError(null);
+                                  }}
+                                  disabled={deletingMessageId !== null}
                                 />
                               </View>
                             </View>
@@ -680,16 +708,26 @@ export default function Home() {
                               <Button
                                 title="Edit"
                                 onPress={() => startEditingMessage(message)}
-                                disabled={savingEdit || editingMessageId !== null}
+                                disabled={
+                                  savingEdit ||
+                                  deletingMessageId !== null ||
+                                  editingMessageId !== null
+                                }
                               />
                               <Button
                                 title="Delete"
-                                onPress={() => setDeleteConfirmMessageId(message.id)}
-                                disabled={savingEdit || editingMessageId !== null}
+                                onPress={() => {
+                                  setDeleteConfirmMessageId(message.id);
+                                  setDeleteError(null);
+                                }}
+                                disabled={
+                                  savingEdit ||
+                                  deletingMessageId !== null ||
+                                  editingMessageId !== null
+                                }
                               />
                             </View>
-                          )
-                        )}
+                          ))}
                       </>
                     )}
                     <Text style={[styles.messageTime, isOwnMessage && styles.ownMessageText]}>
