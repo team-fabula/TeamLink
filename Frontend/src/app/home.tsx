@@ -17,6 +17,7 @@ import { logout } from '@/api/auth';
 import {
   type HistoryCursor,
   createPrivateConversation,
+  editMessage,
   getConversations,
   getConversationParticipants,
   getMessageHistory,
@@ -36,7 +37,7 @@ import { colors, fontSize, radius, spacing } from '@/theme';
 type RealtimeEvent = {
   type: string;
   conversationId: string | null;
-  payload?: { message?: Message };
+  payload?: { message?: Message; messageId?: string; content?: string };
 };
 
 function appendMessage(messages: Message[], message: Message) {
@@ -79,6 +80,10 @@ export default function Home() {
   const [hasSearched, setHasSearched] = useState(false);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [participantNames, setParticipantNames] = useState<Record<string, string>>({});
   const [messageListReady, setMessageListReady] = useState(false);
   const [olderCursor, setOlderCursor] = useState<HistoryCursor | null>(null);
@@ -118,9 +123,25 @@ export default function Home() {
     let active = true;
 
     const handleEvent = (event: RealtimeEvent) => {
-      const message = event.payload?.message;
       const conversationId = event.conversationId;
-      if (event.type !== 'MessageSent' || !conversationId || !message) return;
+      if (!conversationId) return;
+
+      if (event.type === 'MessageEdited') {
+        const { messageId, content } = event.payload ?? {};
+        if (!messageId || typeof content !== 'string') return;
+
+        if (activeConversationIdRef.current === conversationId) {
+          setMessages((current) =>
+            current.map((message) =>
+              message.id === messageId ? { ...message, content } : message,
+            ),
+          );
+        }
+        return;
+      }
+
+      const message = event.payload?.message;
+      if (event.type !== 'MessageSent' || !message) return;
 
       if (activeConversationIdRef.current === conversationId) {
         setMessages((current) => appendMessage(current, message));
@@ -239,6 +260,9 @@ export default function Home() {
   function openConversation(conversation: Conversation) {
     if (selectedConversation?.id !== conversation.id) {
       setMessages([]);
+      setEditingMessageId(null);
+      setEditDraft('');
+      setEditError(null);
       setParticipantNames({});
       setLoadingMessages(true);
       setMessageError(null);
@@ -253,6 +277,42 @@ export default function Home() {
       setSendError(null);
     }
     setSelectedConversation(conversation);
+  }
+
+  function startEditingMessage(message: Message) {
+    setEditingMessageId(message.id);
+    setEditDraft(message.content ?? '');
+    setEditError(null);
+  }
+
+  function cancelEditingMessage() {
+    setEditingMessageId(null);
+    setEditDraft('');
+    setEditError(null);
+  }
+
+  async function saveMessageEdit(messageId: string) {
+    const content = editDraft.trim();
+    const conversationId = activeConversationId;
+    if (!content || !conversationId || savingEdit) return;
+
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const updatedMessage = await editMessage(conversationId, messageId, content);
+      if (activeIdRef.current !== conversationId) return;
+
+      setMessages((current) =>
+        current.map((message) => (message.id === messageId ? updatedMessage : message)),
+      );
+      cancelEditingMessage();
+    } catch (cause) {
+      if (activeIdRef.current === conversationId) {
+        setEditError(cause instanceof Error ? cause.message : 'Could not edit this message.');
+      }
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function signOut() {
@@ -553,9 +613,50 @@ export default function Home() {
                     ]}
                   >
                     {senderName && <Text style={styles.senderName}>{senderName}</Text>}
-                    <Text style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}>
-                      {message.isDeleted ? 'This message was deleted.' : message.content}
-                    </Text>
+                    {editingMessageId === message.id ? (
+                      <>
+                        <TextInput
+                          accessibilityLabel="Edit message"
+                          value={editDraft}
+                          onChangeText={(value) => {
+                            setEditDraft(value);
+                            setEditError(null);
+                          }}
+                          multiline
+                          maxLength={4000}
+                          style={styles.editInput}
+                        />
+                        <FormError message={editError ?? undefined} />
+                        <View style={styles.editControls}>
+                          <Button
+                            title="Save"
+                            onPress={() => void saveMessageEdit(message.id)}
+                            loading={savingEdit}
+                            disabled={!editDraft.trim()}
+                          />
+                          <Button
+                            title="Cancel"
+                            onPress={cancelEditingMessage}
+                            disabled={savingEdit}
+                          />
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <Text
+                          style={[styles.messageContent, isOwnMessage && styles.ownMessageText]}
+                        >
+                          {message.isDeleted ? 'This message was deleted.' : message.content}
+                        </Text>
+                        {isOwnMessage && !message.isDeleted && (
+                          <Button
+                            title="Edit"
+                            onPress={() => startEditingMessage(message)}
+                            disabled={savingEdit || editingMessageId !== null}
+                          />
+                        )}
+                      </>
+                    )}
                     <Text style={[styles.messageTime, isOwnMessage && styles.ownMessageText]}>
                       {new Date(message.createdAt).toLocaleString(undefined, {
                         dateStyle: 'short',
@@ -778,6 +879,18 @@ const styles = StyleSheet.create({
   otherMessage: { alignSelf: 'flex-start' },
   ownMessageText: { color: colors.onAccent },
   messageContent: { color: colors.text, fontSize: fontSize.md },
+  editInput: {
+    minWidth: 220,
+    minHeight: 48,
+    padding: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    backgroundColor: colors.input,
+    color: colors.text,
+    fontSize: fontSize.md,
+  },
+  editControls: { flexDirection: 'row', gap: spacing.sm },
   senderName: { color: colors.textMuted, fontSize: fontSize.sm, fontWeight: '700' },
   messageTime: { color: colors.textMuted, fontSize: fontSize.sm, textAlign: 'right' },
   composer: {
