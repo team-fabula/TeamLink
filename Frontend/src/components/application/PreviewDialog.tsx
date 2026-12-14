@@ -5,8 +5,8 @@ import { useCSSVariable } from 'uniwind';
 import type { Conversation } from '@/api/types';
 import { AddParticipantsContent } from '@/components/application/dialogs/AddParticipantsContent';
 import { CreateConversationContent } from '@/components/application/dialogs/CreateConversationContent';
-// import { PinnedMessagesContent } from '@/components/application/dialogs/PinnedMessagesContent';
-// import { SearchMessagesContent } from '@/components/application/dialogs/SearchMessagesContent';
+import { PinnedMessagesContent } from '@/components/application/dialogs/PinnedMessagesContent';
+import { SearchMessagesContent } from '@/components/application/dialogs/SearchMessagesContent';
 import { UserProfileContent } from '@/components/application/dialogs/UserProfileContent';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -26,6 +26,7 @@ export function PreviewDialog({
     currentUserId,
     profileUserId,
     selectedConversation,
+    participantNames,
     existingParticipantIds,
     onConversationCreated,
     onAddParticipants,
@@ -35,6 +36,7 @@ export function PreviewDialog({
     currentUserId: string | null;
     profileUserId: string | null;
     selectedConversation: Conversation | null;
+    participantNames: Record<string, string>;
     existingParticipantIds: string[];
     onConversationCreated: (conversation: Conversation) => void;
     onAddParticipants: (participantIds: string[]) => Promise<void>;
@@ -80,8 +82,34 @@ export function PreviewDialog({
                         onAddParticipants={onAddParticipants}
                     />
                 ) : null}
-                {/* {activeModal === 'search' ? <SearchMessagesContent onClose={onClose} /> : null}
-        {activeModal === 'pinned' ? <PinnedMessagesContent onClose={onClose} /> : null} */}
+                {activeModal === 'search' ? (
+                    selectedConversation ? (
+                        <SearchMessagesContent
+                            key={selectedConversation.id}
+                            conversationId={selectedConversation.id}
+                            currentUserId={currentUserId}
+                            participantNames={participantNames}
+                        />
+                    ) : (
+                        <Text className="py-4 text-sm text-muted-foreground">
+                            The conversation is no longer available.
+                        </Text>
+                    )
+                ) : null}
+                {activeModal === 'pinned' ? (
+                    selectedConversation ? (
+                        <PinnedMessagesContent
+                            key={selectedConversation.id}
+                            conversationId={selectedConversation.id}
+                            currentUserId={currentUserId}
+                            participantNames={participantNames}
+                        />
+                    ) : (
+                        <Text className="py-4 text-sm text-muted-foreground">
+                            The conversation is no longer available.
+                        </Text>
+                    )
+                ) : null}
                 {activeModal === 'profile' ? (
                     profileUserId ? (
                         <UserProfileContent key={profileUserId} userId={profileUserId} />
